@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Logo, Monitor, Shield, Spark, UserIcon, UserPlus } from '@/components/icons';
-import { startDemo } from '@/lib/api';
+import { Eye, EyeOff, Lock, Logo, Monitor, Shield, Spark, UserIcon, UserPlus } from '@/components/icons';
+import { type StartBody, startDemo } from '@/lib/api';
 
 const FEATURES = [
   { icon: Monitor, title: 'Real product, live', text: 'MetaMate signs in and walks you through the actual app on a shared screen.' },
@@ -11,11 +11,15 @@ const FEATURES = [
   { icon: Shield, title: 'Secure by design', text: 'Credentials stay on the server. The AI never sees a password.' },
 ];
 
-type Form = { name: string; email: string; company: string; interest: string };
+type Form = StartBody;
 
 export default function Home() {
   const router = useRouter();
-  const [form, setForm] = useState<Form>({ name: '', email: '', company: '', interest: '' });
+  const [form, setForm] = useState<Form>({
+    name: '', email: '', company: '', interest: '', product_url: '', product_username: '', product_password: '',
+  });
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -24,13 +28,11 @@ export default function Home() {
     setBusy(true);
     setError('');
     try {
-      const join = await startDemo(form);
+      const join = await startDemo(needsLogin ? form : { ...form, product_username: '', product_password: '' });
       sessionStorage.setItem(`mm-join-${join.room}`, JSON.stringify(join));
       router.push(`/call/${join.room}`);
     } catch (err) {
-      setError(err instanceof Error && err.message.startsWith('Failed to fetch')
-        ? 'Cannot reach the MetaMate server. Is the backend running?'
-        : 'Could not start the demo. Please try again.');
+      setError(err instanceof Error ? err.message : 'Could not start the demo. Please try again.');
       setBusy(false);
     }
   }
@@ -42,7 +44,7 @@ export default function Home() {
     'w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-[15px] text-white placeholder:text-zinc-600 outline-none transition focus:border-violet-500/70 focus:bg-black/40 focus:ring-4 focus:ring-violet-500/15';
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#07070d] lg:h-screen">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#07070d] lg:h-screen">
       {/* background glow */}
       <div className="pointer-events-none absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-violet-600/25 blur-[120px]" />
       <div className="pointer-events-none absolute -bottom-48 right-0 h-[520px] w-[620px] rounded-full bg-indigo-600/20 blur-[130px]" />
@@ -94,12 +96,12 @@ export default function Home() {
 
           <form
             onSubmit={onSubmit}
-            className="rounded-3xl border border-white/[.08] bg-white/[.035] p-7 shadow-2xl shadow-black/50 backdrop-blur-xl"
+            className="rounded-3xl border border-white/[.08] bg-white/[.035] p-6 shadow-2xl shadow-black/50 backdrop-blur-xl"
           >
             <h2 className="text-2xl font-semibold tracking-tight text-white">Start your demo</h2>
             <p className="mt-1 text-sm text-zinc-400">No booking. Your live demo starts straight away.</p>
 
-            <div className="mt-6 space-y-3.5">
+            <div className="mt-5 space-y-3">
               <Field label="Your name" required>
                 <input autoFocus required value={form.name} onChange={set('name')} placeholder="e.g. Priya Sharma" className={input} />
               </Field>
@@ -111,6 +113,56 @@ export default function Home() {
                   <input value={form.company} onChange={set('company')} placeholder="Company name" className={input} />
                 </Field>
               </div>
+              <Field label="Product to demo" hint="Any public web app. Leave empty for our default demo.">
+                <input
+                  value={form.product_url}
+                  onChange={set('product_url')}
+                  placeholder="https://opensource-demo.orangehrmlive.com"
+                  className={input}
+                />
+              </Field>
+              <label className="flex cursor-pointer select-none items-center gap-2 text-[13px] text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={needsLogin}
+                  onChange={e => setNeedsLogin(e.target.checked)}
+                  className="h-4 w-4 accent-violet-500"
+                />
+                This product needs a login
+              </label>
+              {needsLogin && (
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    value={form.product_username}
+                    onChange={set('product_username')}
+                    placeholder="Demo username"
+                    autoComplete="off"
+                    className={input}
+                  />
+                  <div className="relative">
+                    <input
+                      type={show ? 'text' : 'password'}
+                      value={form.product_password}
+                      onChange={set('product_password')}
+                      placeholder="Demo password"
+                      autoComplete="new-password"
+                      className={`${input} pr-10`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShow(v => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 hover:text-zinc-300"
+                      aria-label={show ? 'Hide password' : 'Show password'}
+                    >
+                      {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <p className="col-span-2 -mt-1 flex items-center gap-1.5 text-[11.5px] text-zinc-500">
+                    <Lock className="h-3.5 w-3.5 text-emerald-400/80" />
+                    Used only to sign in on the server. Never shown to the AI or saved.
+                  </p>
+                </div>
+              )}
               <Field label="What would you like to see?">
                 <textarea
                   rows={2}
@@ -149,12 +201,15 @@ export default function Home() {
   );
 }
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+function Field({ label, hint, required, children }: { label: string; hint?: string; required?: boolean; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-zinc-300">
-        {label}
-        {required && <span className="ml-0.5 text-violet-300">*</span>}
+      <span className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px] font-medium text-zinc-300">
+        <span>
+          {label}
+          {required && <span className="ml-0.5 text-violet-300">*</span>}
+        </span>
+        {hint && <span className="truncate text-[11px] font-normal text-zinc-500">{hint}</span>}
       </span>
       {children}
     </label>
