@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import SupportFrame from '@/components/SupportFrame';
 import { Banner } from '@/components/AdminFrame';
 import { HandoffRequest, acceptHandoff, currentAccount, declineHandoff, supportRequests } from '@/lib/api';
 
 export default function SupportRequestsPage() {
+  const router = useRouter();
   const [rows, setRows] = useState<HandoffRequest[]>([]);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -27,9 +29,18 @@ export default function SupportRequestsPage() {
     setError('');
     setNotice('');
     try {
-      if (decision === 'accept') await acceptHandoff(id);
-      else await declineHandoff(id);
-      setNotice(decision === 'accept' ? 'You accepted. Join the customer’s existing call.' : 'Declined. The next available person can be invited.');
+      if (decision === 'accept') {
+        const res = await acceptHandoff(id);
+        sessionStorage.setItem(
+          `mm-support-call-${res.room_name}`,
+          JSON.stringify({ room: res.room_name, token: res.token, url: res.livekit_url, product_name: res.invitation?.product_name || '' }),
+        );
+        router.push(`/support/call/${res.room_name}`);
+        return;
+      } else {
+        await declineHandoff(id);
+        setNotice('Declined. The next available person can be invited.');
+      }
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update the request');
@@ -41,7 +52,7 @@ export default function SupportRequestsPage() {
       <div className="space-y-3">
         <Banner kind="ok" text={notice} />
         <Banner kind="err" text={error} />
-        <p className="text-sm text-zinc-500">This list refreshes every few seconds while the workspace is open.</p>
+        <p className="text-sm text-zinc-500">Incoming calls ring automatically in full-screen while the workspace is open.</p>
         {rows.length === 0 && <p className="text-sm text-zinc-500">No requests yet.</p>}
         {rows.map(row => (
           <article key={row.id} className="rounded-xl border border-zinc-800 p-4 space-y-2">
@@ -50,13 +61,13 @@ export default function SupportRequestsPage() {
             {row.expires_at && row.status === 'PINGED' && <p className="text-xs text-zinc-500">Respond before {new Date(row.expires_at).toLocaleTimeString()}</p>}
             {row.status === 'PINGED' && (
               <div className="flex gap-2">
-                <button onClick={() => answer(row.id, 'accept')} className="rounded-lg bg-violet-600 px-3 py-1.5 text-sm">Accept</button>
-                <button onClick={() => answer(row.id, 'decline')} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm">Decline</button>
+                <button onClick={() => answer(row.id, 'accept')} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white">Accept Call</button>
+                <button onClick={() => answer(row.id, 'decline')} className="rounded-lg bg-red-600/80 px-3 py-1.5 text-sm font-medium text-white">Decline</button>
               </div>
             )}
             {row.status === 'ACCEPTED' && (
-              <Link className="inline-block rounded-lg bg-violet-600 px-3 py-1.5 text-sm" href={`/call/${row.room_name}?role=teammate&name=${encodeURIComponent(name)}`}>
-                Join the customer call
+              <Link className="inline-block rounded-lg bg-violet-600 px-3 py-1.5 text-sm" href={`/support/call/${row.room_name}?name=${encodeURIComponent(name)}`}>
+                Open active meeting
               </Link>
             )}
           </article>
