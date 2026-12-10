@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import SupportCallProvider, { useSupportCall } from './SupportCallProvider';
+import { VolumeOff, VolumeOn } from './icons';
 import { Account, clearAuth, currentAccount } from '@/lib/api';
 
 const LINKS = [
@@ -40,7 +42,7 @@ export default function SupportFrame({ title, children }: { title: string; child
     const timer = setInterval(load, 5000);
     const onChange = (event: Event) => {
       const status = (event as CustomEvent<Account['availability_status']>).detail;
-      setUser(current => current ? { ...current, availability_status: status } : current);
+      setUser(current => (current ? { ...current, availability_status: status } : current));
     };
     window.addEventListener('mm-support-availability', onChange);
     return () => {
@@ -65,7 +67,52 @@ export default function SupportFrame({ title, children }: { title: string; child
     return <main className="min-h-screen grid place-items-center text-zinc-400">Checking access…</main>;
   }
 
-  const initials = user.full_name.split(' ').slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  return (
+    <Suspense fallback={<main className="min-h-screen grid place-items-center text-zinc-400">Loading workspace…</main>}>
+      <SupportCallProvider>
+        <SupportShell
+          title={title}
+          path={path}
+          user={user}
+          installEvent={installEvent}
+          onInstalled={() => setInstallEvent(null)}
+          onLogout={() => {
+            clearAuth();
+            router.push('/support/login');
+          }}
+        >
+          {children}
+        </SupportShell>
+      </SupportCallProvider>
+    </Suspense>
+  );
+}
+
+function SupportShell({
+  title,
+  path,
+  user,
+  installEvent,
+  onInstalled,
+  onLogout,
+  children,
+}: {
+  title: string;
+  path: string;
+  user: Account & { initials?: string };
+  installEvent: Event | null;
+  onInstalled: () => void;
+  onLogout: () => void;
+  children: ReactNode;
+}) {
+  const { connected, ringtoneEnabled, toggleRingtoneSetting, pushState, enablePushAndAudio, banner, dismissBanner } =
+    useSupportCall();
+  const initials = user.full_name
+    .split(' ')
+    .slice(0, 2)
+    .map(part => part[0])
+    .join('')
+    .toUpperCase();
 
   return (
     <div className="min-h-screen">
@@ -78,25 +125,60 @@ export default function SupportFrame({ title, children }: { title: string; child
               <h1 className="text-lg font-semibold leading-tight">{title}</h1>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+                connected
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+              {connected ? 'Calls live' : 'Connecting…'}
+            </span>
+
+            <button
+              type="button"
+              onClick={toggleRingtoneSetting}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
+              title="Toggle incoming call ringtone"
+            >
+              {ringtoneEnabled ? <VolumeOn className="h-3.5 w-3.5 text-emerald-300" /> : <VolumeOff className="h-3.5 w-3.5 text-zinc-500" />}
+              {ringtoneEnabled ? 'Ringtone on' : 'Ringtone off'}
+            </button>
+
+            {pushState === 'default' && (
+              <button
+                type="button"
+                onClick={enablePushAndAudio}
+                className="rounded-lg bg-violet-600/20 border border-violet-500/40 px-2.5 py-1 text-xs text-violet-200 hover:bg-violet-600/30"
+              >
+                Enable alerts &amp; sound
+              </button>
+            )}
+
             <div className="h-9 w-9 rounded-full bg-zinc-800 grid place-items-center text-sm">{initials}</div>
             <div className="text-sm">
               <p>{user.full_name}</p>
-              <p className="text-zinc-500">{user.department || 'Support'} · {user.availability_status}</p>
+              <p className="text-zinc-500">
+                {user.department || 'Support'} · {user.availability_status}
+              </p>
             </div>
             {installEvent && (
               <button
                 onClick={() => {
                   const prompt = installEvent as Event & { prompt: () => Promise<void> };
                   prompt.prompt().catch(() => undefined);
-                  setInstallEvent(null);
+                  onInstalled();
                 }}
                 className="text-sm text-violet-300"
               >
                 Install app
               </button>
             )}
-            <button onClick={() => { clearAuth(); router.push('/support/login'); }} className="text-sm text-zinc-500">Log out</button>
+            <button onClick={onLogout} className="text-sm text-zinc-500">
+              Log out
+            </button>
           </div>
         </div>
         <nav className="max-w-5xl mx-auto px-4 pb-3 flex flex-wrap gap-2 text-sm">
@@ -107,7 +189,23 @@ export default function SupportFrame({ title, children }: { title: string; child
           ))}
         </nav>
       </header>
-      <main className="max-w-5xl mx-auto px-4 py-6">{children}</main>
+      <main className="max-w-5xl mx-auto px-4 py-6">
+        {banner && (
+          <div
+            className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm ${
+              banner.kind === 'warn'
+                ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+            }`}
+          >
+            <span>{banner.text}</span>
+            <button type="button" onClick={dismissBanner} className="text-xs opacity-70 hover:opacity-100">
+              Dismiss
+            </button>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

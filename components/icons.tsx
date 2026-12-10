@@ -24,6 +24,18 @@ export const CamOff = ({ className }: P) => (
 export const PhoneOff = ({ className }: P) => (
   <svg {...base(className)}><path d="M4.5 14.5c4.4-4 10.6-4 15 0l-1.8 2.3a1 1 0 0 1-1.3.2l-2-1.2a1 1 0 0 1-.5-1v-1.3a10 10 0 0 0-3.8 0v1.3a1 1 0 0 1-.5 1l-2 1.2a1 1 0 0 1-1.3-.2z" /></svg>
 );
+export const Phone = ({ className }: P) => (
+  <svg {...base(className)}><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z" /></svg>
+);
+export const VolumeOn = ({ className }: P) => (
+  <svg {...base(className)}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></svg>
+);
+export const VolumeOff = ({ className }: P) => (
+  <svg {...base(className)}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="m22 9-6 6M16 9l6 6" /></svg>
+);
+export const Users = ({ className }: P) => (
+  <svg {...base(className)}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+);
 export const UserPlus = ({ className }: P) => (
   <svg {...base(className)}><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></svg>
 );

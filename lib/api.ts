@@ -195,6 +195,36 @@ export type HandoffRequest = {
   expires_at?: string | null;
 };
 
+export type IncomingCallPayload = {
+  invitation_id: string;
+  escalation_id: string;
+  session_id: string;
+  room_name: string;
+  caller_identity: string;
+  product_id: string;
+  product_name: string;
+  customer_name: string;
+  reason: string;
+  question: string;
+  received_at: string | null;
+  expires_at: string | null;
+  timeout_seconds: number;
+  status: string;
+  teammate_id?: string;
+  teammate_name?: string;
+};
+
+export type AcceptCallResult = {
+  invitation_id: string;
+  room_name: string;
+  token: string;
+  livekit_url: string;
+  role: 'teammate';
+  name: string;
+  status: 'ACCEPTED';
+  invitation?: IncomingCallPayload;
+};
+
 export type SupportMeeting = {
   id: string;
   room_name: string;
@@ -246,12 +276,32 @@ export function supportRequests(): Promise<HandoffRequest[]> {
   return api('/api/support/handoff-requests');
 }
 
-export function acceptHandoff(id: string) {
+export function activeSupportCall(): Promise<{ active_call: IncomingCallPayload | null }> {
+  return api('/api/support/handoff-requests/active');
+}
+
+export function supportCallDetail(id: string): Promise<IncomingCallPayload> {
+  return api(`/api/support/handoff-requests/${id}`);
+}
+
+export function acceptHandoff(id: string): Promise<AcceptCallResult> {
   return api(`/api/support/handoff-requests/${id}/accept`, { method: 'POST' });
 }
 
-export function declineHandoff(id: string) {
+export function declineHandoff(id: string): Promise<{ invitation: IncomingCallPayload; next_invitation_id?: string | null }> {
   return api(`/api/support/handoff-requests/${id}/decline`, { method: 'POST' });
+}
+
+export function supportVapidKey(): Promise<{ public_key: string }> {
+  return api('/api/support/push/vapid-key');
+}
+
+export function savePushSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string }; user_agent?: string }) {
+  return api('/api/support/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
+}
+
+export function removePushSubscription(endpoint: string) {
+  return api('/api/support/push/subscribe', { method: 'DELETE', body: JSON.stringify({ endpoint }) });
 }
 
 export function supportMeetings(): Promise<SupportMeeting[]> {
