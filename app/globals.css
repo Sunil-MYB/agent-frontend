@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root {
+  --brand: #6d4aff;
+}
+
+html,
+body {
+  height: 100%;
+  background: #0b0b14;
+  color: #e8e8f0;
+}
+
+/* LiveKit components use these variables */
+[data-lk-theme="default"] {
+  --lk-bg: #0b0b14;
+  --lk-accent-bg: #6d4aff;
+}
+
+@keyframes mm-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(124, 92, 255, 0.6); }
+  100% { box-shadow: 0 0 0 18px rgba(124, 92, 255, 0); }
+}
+.mm-speaking {
+  animation: mm-pulse 1.2s ease-out infinite;
+}
