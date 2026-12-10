@@ -48,13 +48,21 @@ export function CallView({ role }: { role: Role }) {
       setAction(data.label);
       setTimeout(() => setAction(a => (a === data.label ? '' : a)), 2600);
     } else if (data.type === 'escalation') {
-      if (data.mode === 'live') pushNotice(`${data.owner} is joining`, `Our ${data.role} has been invited to this call.`, 'human');
-      else
+      if (data.mode === 'live') {
+        pushNotice(`${data.owner} is joining`, `Our ${data.role} has been invited to this call.`, 'human');
+      } else if (data.mode === 'scheduled') {
         pushNotice(
           `Meeting booked with ${data.owner}`,
           `${data.role} · ${data.when}${data.invite_sent ? ' · invite sent' : ''}`,
           'calendar',
         );
+      } else {
+        pushNotice(
+          'No specialist available right now',
+          'All assigned specialists are currently busy or offline. MetaMate can continue your demo meanwhile.',
+          'info',
+        );
+      }
     } else if (data.type === 'mode') {
       setAgentMode(data.mode);
     } else if (data.type === 'notice') {
