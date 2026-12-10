@@ -3,11 +3,20 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Logo, Monitor, Shield, Spark, UserIcon, UserPlus } from '@/components/icons';
 import { publicProducts, startDemo } from '@/lib/api';
+
+const FEATURES = [
+  { icon: Monitor, title: 'Real product, live', text: 'MetaMate signs in and walks you through the actual app on a shared screen.' },
+  { icon: UserPlus, title: 'Human in one click', text: 'The right person from our team joins the same call when you need them.' },
+  { icon: Shield, title: 'Secure by design', text: 'Credentials stay on the server. The AI never sees a password.' },
+];
+
+type Form = { name: string; email: string; company: string; interest: string; product_slug: string };
 
 export default function Home() {
   const router = useRouter();
-  const [form, setForm] = useState({ name: '', email: '', company: '', interest: '', product_slug: '' });
+  const [form, setForm] = useState<Form>({ name: '', email: '', company: '', interest: '', product_slug: '' });
   const [products, setProducts] = useState<{ slug: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,86 +34,156 @@ export default function Home() {
       sessionStorage.setItem(`mm-join-${join.room}`, JSON.stringify(join));
       router.push(`/call/${join.room}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start the demo');
+      setError(err instanceof Error && err.message.startsWith('Failed to fetch')
+        ? 'Cannot reach the MetaMate server. Is the backend running?'
+        : 'Could not start the demo. Please try again.');
       setBusy(false);
     }
   }
 
-  const field = (key: keyof typeof form, label: string, type = 'text', required = false) => (
-    <label className="block">
-      <span className="text-sm text-zinc-400">{label}</span>
-      <input
-        type={type}
-        required={required}
-        value={form[key]}
-        onChange={e => setForm({ ...form, [key]: e.target.value })}
-        className="mt-1 w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 outline-none focus:border-violet-500"
-      />
-    </label>
-  );
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setForm({ ...form, [k]: e.target.value });
+
+  const input =
+    'w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-[15px] text-white placeholder:text-zinc-600 outline-none transition focus:border-violet-500/70 focus:bg-black/40 focus:ring-4 focus:ring-violet-500/15';
 
   return (
-    <main className="min-h-screen grid lg:grid-cols-2">
-      <section className="flex flex-col justify-center px-10 py-16 bg-gradient-to-br from-[#2b1b7a] via-[#5b3fd6] to-[#7c5cff]">
-        <span className="text-xs uppercase tracking-widest opacity-80">MetaMate</span>
-        <h1 className="mt-3 text-5xl font-bold leading-tight">Your demo&apos;s best teammate.</h1>
-        <p className="mt-5 text-lg opacity-90 max-w-lg">
-          Get a live walkthrough of the real product right now, any time of day. Need a person? MetaMate brings the
-          right one from our team into the same call.
-        </p>
-        <ul className="mt-8 space-y-2 opacity-90">
-          <li>● Live video call, no booking</li>
-          <li>● Real product, shared on screen</li>
-          <li>● Ask anything, out loud</li>
-        </ul>
-      </section>
+    <main className="relative min-h-screen overflow-hidden bg-[#07070d] lg:h-screen">
+      {/* background glow */}
+      <div className="pointer-events-none absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-violet-600/25 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-48 right-0 h-[520px] w-[620px] rounded-full bg-indigo-600/20 blur-[130px]" />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.025)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
 
-      <section className="flex items-center justify-center px-8 py-16">
-        <form onSubmit={onSubmit} className="w-full max-w-md space-y-4">
-          <h2 className="text-2xl font-semibold">Start your demo</h2>
-          {products.length > 0 && (
-            <label className="block">
-              <span className="text-sm text-zinc-400">Product</span>
-              <select
-                value={form.product_slug}
-                onChange={e => setForm({ ...form, product_slug: e.target.value })}
-                className="mt-1 w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 outline-none focus:border-violet-500"
-              >
-                <option value="">Default product</option>
-                {products.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
-              </select>
-            </label>
-          )}
-          {field('name', 'Your name', 'text', true)}
-          {field('email', 'Work email', 'email')}
-          {field('company', 'Company')}
-          <label className="block">
-            <span className="text-sm text-zinc-400">What would you like to see?</span>
-            <textarea
-              rows={3}
-              value={form.interest}
-              onChange={e => setForm({ ...form, interest: e.target.value })}
-              className="mt-1 w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 outline-none focus:border-violet-500"
-            />
-          </label>
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-          <button
-            disabled={busy}
-            className="w-full rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 py-3 font-semibold"
-          >
-            {busy ? 'Starting…' : 'Start Demo now'}
-          </button>
-          <p className="text-xs text-zinc-500">Use Chrome with a headset for the best experience.</p>
-          <Link href="/admin/login" className="block w-full rounded-lg border border-zinc-700 py-2 text-center text-sm text-zinc-200">
-            Admin Login
-          </Link>
-          <p className="text-xs text-zinc-500">
-            <Link href="/team" className="underline">Teammate login</Link>
-            {' · '}
-            <Link href="/support/login" className="underline">Support login</Link>
+      <div className="relative mx-auto grid h-full max-w-6xl items-center gap-12 px-6 py-8 lg:grid-cols-[1.1fr_1fr] lg:px-10">
+        {/* left: brand */}
+        <section className="hidden lg:block">
+          <div className="flex items-center gap-3">
+            <Logo />
+            <span className="text-lg font-semibold tracking-tight text-white">MetaMate</span>
+            <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
+              AI demo agent
+            </span>
+          </div>
+
+          <h1 className="mt-8 text-5xl font-semibold leading-[1.08] tracking-tight text-white">
+            Your demo&apos;s
+            <br />
+            <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-indigo-300 bg-clip-text text-transparent">
+              best teammate.
+            </span>
+          </h1>
+          <p className="mt-4 max-w-md text-[17px] leading-relaxed text-zinc-400">
+            A live, voice-guided walkthrough of the real product, any time of day, with a human one click away.
           </p>
-        </form>
-      </section>
+
+          <div className="mt-8 space-y-3">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="flex gap-4 rounded-2xl border border-white/[.06] bg-white/[.025] p-3.5 backdrop-blur">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-300">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-medium text-zinc-100">{title}</p>
+                  <p className="text-sm text-zinc-400">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* right: start form */}
+        <section className="mx-auto w-full max-w-[440px]">
+          <div className="mb-6 flex items-center justify-center gap-3 lg:hidden">
+            <Logo />
+            <span className="text-lg font-semibold text-white">MetaMate</span>
+          </div>
+
+          <form
+            onSubmit={onSubmit}
+            className="rounded-3xl border border-white/[.08] bg-white/[.035] p-7 shadow-2xl shadow-black/50 backdrop-blur-xl"
+          >
+            <h2 className="text-2xl font-semibold tracking-tight text-white">Start your demo</h2>
+            <p className="mt-1 text-sm text-zinc-400">No booking. Your live demo starts straight away.</p>
+
+            <div className="mt-6 space-y-3.5">
+              {products.length > 0 && (
+                <Field label="Product">
+                  <select value={form.product_slug} onChange={set('product_slug')} className={input}>
+                    <option value="">Default product</option>
+                    {products.map(p => (
+                      <option key={p.slug} value={p.slug} className="bg-zinc-900">
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <Field label="Your name" required>
+                <input autoFocus required value={form.name} onChange={set('name')} placeholder="e.g. Priya Sharma" className={input} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Work email">
+                  <input type="email" value={form.email} onChange={set('email')} placeholder="you@company.com" className={input} />
+                </Field>
+                <Field label="Company">
+                  <input value={form.company} onChange={set('company')} placeholder="Company name" className={input} />
+                </Field>
+              </div>
+              <Field label="What would you like to see?">
+                <textarea
+                  rows={2}
+                  value={form.interest}
+                  onChange={set('interest')}
+                  placeholder="e.g. leave management, onboarding, reports"
+                  className={`${input} resize-none`}
+                />
+              </Field>
+            </div>
+
+            {error && (
+              <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">{error}</div>
+            )}
+
+            <button
+              disabled={busy}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
+            >
+              {busy ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : (
+                <Spark className="h-[18px] w-[18px]" />
+              )}
+              {busy ? 'Starting your demo…' : 'Start demo now'}
+            </button>
+
+            <div className="mt-5 flex items-center justify-between gap-2 text-xs text-zinc-500">
+              <span className="flex items-center gap-2">
+                <UserIcon className="h-4 w-4 text-violet-300/80" />
+                Best on Chrome with a headset
+              </span>
+              <div className="flex items-center gap-2">
+                <Link href="/admin/login" className="hover:text-zinc-300 underline">Admin</Link>
+                <span>·</span>
+                <Link href="/team" className="hover:text-zinc-300 underline">Teammate</Link>
+                <span>·</span>
+                <Link href="/support/login" className="hover:text-zinc-300 underline">Support</Link>
+              </div>
+            </div>
+          </form>
+        </section>
+      </div>
     </main>
+  );
+}
+
+function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] font-medium text-zinc-300">
+        {label}
+        {required && <span className="ml-0.5 text-violet-300">*</span>}
+      </span>
+      {children}
+    </label>
   );
 }
