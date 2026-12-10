@@ -4,6 +4,7 @@ import { LiveKitRoom } from '@livekit/components-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { CallView } from '@/components/CallView';
+import { Logo } from '@/components/icons';
 import { type Join, joinToken } from '@/lib/api';
 
 function CallPage() {
@@ -26,17 +27,49 @@ function CallPage() {
     joinToken(room, role, name).then(setJoin).catch(e => setError(String(e.message || e)));
   }, [room, role, search]);
 
-  if (error) return <Centered>Could not join: {error}</Centered>;
-  if (left)
+  if (error)
     return (
-      <Centered>
-        <p className="text-2xl font-semibold">Thanks for joining!</p>
-        <button onClick={() => router.push('/')} className="mt-6 rounded-lg bg-violet-600 px-5 py-2">
+      <Screen>
+        <p className="text-xl font-semibold text-white">Could not join the call</p>
+        <p className="mt-2 text-sm text-zinc-400">{error}</p>
+        <button onClick={() => router.push('/')} className="mt-6 rounded-xl bg-white/10 px-5 py-2.5 text-sm font-medium hover:bg-white/15">
           Back to start
         </button>
-      </Centered>
+      </Screen>
     );
-  if (!join) return <Centered>Connecting to your demo…</Centered>;
+
+  if (left)
+    return (
+      <Screen>
+        <div className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-3xl">👋</div>
+        <p className="mt-5 text-2xl font-semibold text-white">Thanks for joining!</p>
+        <p className="mt-2 max-w-sm text-center text-sm text-zinc-400">
+          {role === 'teammate'
+            ? 'You have left the demo call.'
+            : 'Hope the demo helped. Anyone from our team that you asked for will follow up with you.'}
+        </p>
+        {role === 'prospect' && (
+          <button
+            onClick={() => router.push('/')}
+            className="mt-7 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110"
+          >
+            Start another demo
+          </button>
+        )}
+      </Screen>
+    );
+
+  if (!join)
+    return (
+      <Screen>
+        <div className="relative">
+          <Logo className="h-14 w-14 text-xl" />
+          <span className="absolute -inset-2 animate-ping rounded-2xl border border-violet-400/40" />
+        </div>
+        <p className="mt-6 text-lg font-medium text-white">Connecting to your demo…</p>
+        <p className="mt-1 text-sm text-zinc-500">MetaMate is getting the product ready</p>
+      </Screen>
+    );
 
   return (
     <LiveKitRoom
@@ -54,13 +87,18 @@ function CallPage() {
   );
 }
 
-function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="h-screen flex flex-col items-center justify-center text-zinc-300">{children}</div>;
+function Screen({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative flex h-screen flex-col items-center justify-center overflow-hidden bg-[#07070d] px-6">
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[680px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[120px]" />
+      <div className="relative flex flex-col items-center">{children}</div>
+    </div>
+  );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<Centered>Loading…</Centered>}>
+    <Suspense fallback={<Screen><p className="text-zinc-400">Loading…</p></Screen>}>
       <CallPage />
     </Suspense>
   );

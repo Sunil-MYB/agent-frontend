@@ -1,0 +1,64 @@
+type P = { className?: string };
+const base = (className?: string) => ({
+  className: className || 'h-5 w-5',
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+});
+
+export const Mic = ({ className }: P) => (
+  <svg {...base(className)}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+);
+export const MicOff = ({ className }: P) => (
+  <svg {...base(className)}><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5M5 11a7 7 0 0 0 11.4 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18" /></svg>
+);
+export const Cam = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="6" width="13" height="12" rx="2.5" /><path d="m16 10 5-3v10l-5-3" /></svg>
+);
+export const CamOff = ({ className }: P) => (
+  <svg {...base(className)}><path d="M16 16v.5a2 2 0 0 1-2 1.5H5.5A2.5 2.5 0 0 1 3 15.5v-7A2.5 2.5 0 0 1 5.5 6H6m4 0h3.5A2.5 2.5 0 0 1 16 8.5V12m0-2 5-3v10M3 3l18 18" /></svg>
+);
+export const PhoneOff = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4.5 14.5c4.4-4 10.6-4 15 0l-1.8 2.3a1 1 0 0 1-1.3.2l-2-1.2a1 1 0 0 1-.5-1v-1.3a10 10 0 0 0-3.8 0v1.3a1 1 0 0 1-.5 1l-2 1.2a1 1 0 0 1-1.3-.2z" /></svg>
+);
+export const UserPlus = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></svg>
+);
+export const Handback = ({ className }: P) => (
+  <svg {...base(className)}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+);
+export const Send = ({ className }: P) => (
+  <svg {...base(className)}><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+);
+export const Eye = ({ className }: P) => (
+  <svg {...base(className)}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+);
+export const EyeOff = ({ className }: P) => (
+  <svg {...base(className)}><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" /></svg>
+);
+export const Lock = ({ className }: P) => (
+  <svg {...base(className)}><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+);
+export const UserIcon = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+);
+export const Calendar = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="5" width="18" height="16" rx="2.5" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+);
+export const Spark = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg>
+);
+export const Monitor = ({ className }: P) => (
+  <svg {...base(className)}><rect x="2" y="4" width="20" height="13" rx="2.5" /><path d="M8 21h8M12 17v4" /></svg>
+);
+export const Shield = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" /><path d="m9 12 2 2 4-4" /></svg>
+);
+export const Logo = ({ className }: P) => (
+  <div className={`grid place-items-center rounded-xl bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-500 font-bold text-white shadow-lg shadow-violet-900/40 ${className || 'h-9 w-9 text-base'}`}>
+    M
+  </div>
+);
