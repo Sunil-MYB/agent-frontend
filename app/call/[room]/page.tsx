@@ -1,10 +1,16 @@
 'use client';
 
 import { LiveKitRoom } from '@livekit/components-react';
+import { DisconnectReason } from 'livekit-client';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { CallView } from '@/components/CallView';
 import { type Join, joinToken } from '@/lib/api';
+
+function isReconnectNoise(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return message.includes('Failed to fetch') || message.includes('leave request while trying to (re)connect');
+}
 
 function CallPage() {
   const { room } = useParams<{ room: string }>();
@@ -14,6 +20,17 @@ function CallPage() {
   const [join, setJoin] = useState<Join | null>(null);
   const [error, setError] = useState('');
   const [left, setLeft] = useState(false);
+
+  useEffect(() => {
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      if (args.some(isReconnectNoise)) return;
+      original(...args);
+    };
+    return () => {
+      console.error = original;
+    };
+  }, []);
 
   useEffect(() => {
     const saved = role === 'prospect' ? sessionStorage.getItem(`mm-join-${room}`) : null;
@@ -45,7 +62,12 @@ function CallPage() {
       connect
       audio
       video={role === 'teammate'}
-      onDisconnected={() => setLeft(true)}
+      onError={error => {
+        if (!isReconnectNoise(error)) setError(error.message);
+      }}
+      onDisconnected={reason => {
+        if (reason === DisconnectReason.CLIENT_INITIATED) setLeft(true);
+      }}
       data-lk-theme="default"
       className="h-screen"
     >

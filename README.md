@@ -20,6 +20,10 @@ copy .env.local.example .env.local   # NEXT_PUBLIC_BACKEND_URL, default http://l
 npm run dev
 ```
 Start the backend (token API + agent) first, then open http://localhost:3000 → Start demo.
+
+Admin Login on the home page and on the teammate login page opens http://localhost:3000/admin/login. After an administrator signs in, the portal covers the dashboard, URL onboarding, support-person onboarding, and URL management. Teammate accounts cannot open those pages.
+
+Support login is http://localhost:3000/support/login. A support person sees assigned products, sets Available / Busy / Away / Offline, accepts or declines a live handoff, joins the customer's existing call, and can reopen the saved transcript. The workspace can be installed from the browser (manifest at `/manifest.json`). Invitations refresh while the page is open. A closed browser does not receive a push.
 Chrome and a headset are recommended (avoids echo).
 
 ### Teammate on another device

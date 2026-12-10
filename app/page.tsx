@@ -1,14 +1,20 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { startDemo } from '@/lib/api';
+import { useEffect, useState } from 'react';
+import { publicProducts, startDemo } from '@/lib/api';
 
 export default function Home() {
   const router = useRouter();
-  const [form, setForm] = useState({ name: '', email: '', company: '', interest: '' });
+  const [form, setForm] = useState({ name: '', email: '', company: '', interest: '', product_slug: '' });
+  const [products, setProducts] = useState<{ slug: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    publicProducts().then(setProducts).catch(() => setProducts([]));
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -56,6 +62,19 @@ export default function Home() {
       <section className="flex items-center justify-center px-8 py-16">
         <form onSubmit={onSubmit} className="w-full max-w-md space-y-4">
           <h2 className="text-2xl font-semibold">Start your demo</h2>
+          {products.length > 0 && (
+            <label className="block">
+              <span className="text-sm text-zinc-400">Product</span>
+              <select
+                value={form.product_slug}
+                onChange={e => setForm({ ...form, product_slug: e.target.value })}
+                className="mt-1 w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 outline-none focus:border-violet-500"
+              >
+                <option value="">Default product</option>
+                {products.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
+              </select>
+            </label>
+          )}
           {field('name', 'Your name', 'text', true)}
           {field('email', 'Work email', 'email')}
           {field('company', 'Company')}
@@ -76,6 +95,14 @@ export default function Home() {
             {busy ? 'Starting…' : 'Start Demo now'}
           </button>
           <p className="text-xs text-zinc-500">Use Chrome with a headset for the best experience.</p>
+          <Link href="/admin/login" className="block w-full rounded-lg border border-zinc-700 py-2 text-center text-sm text-zinc-200">
+            Admin Login
+          </Link>
+          <p className="text-xs text-zinc-500">
+            <Link href="/team" className="underline">Teammate login</Link>
+            {' · '}
+            <Link href="/support/login" className="underline">Support login</Link>
+          </p>
         </form>
       </section>
     </main>
