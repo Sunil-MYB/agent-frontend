@@ -319,7 +319,50 @@ function SpotlightTile({
   cam?: ReturnType<typeof useTracks>[number];
   tone: 'customer' | 'ai' | 'support';
 }) {
+  if (!participant) {
+    return <TileFrame title={title} roleLabel={roleLabel} speaking={false} tone={tone} />;
+  }
+  return (
+    <ActiveSpotlightTile
+      title={title}
+      roleLabel={roleLabel}
+      participant={participant}
+      cam={cam}
+      tone={tone}
+    />
+  );
+}
+
+function ActiveSpotlightTile({
+  title,
+  roleLabel,
+  participant,
+  cam,
+  tone,
+}: {
+  title: string;
+  roleLabel: string;
+  participant: Participant;
+  cam?: ReturnType<typeof useTracks>[number];
+  tone: 'customer' | 'ai' | 'support';
+}) {
   const speaking = useIsSpeaking(participant);
+  return <TileFrame title={title} roleLabel={roleLabel} speaking={speaking} cam={cam} tone={tone} />;
+}
+
+function TileFrame({
+  title,
+  roleLabel,
+  speaking,
+  cam,
+  tone,
+}: {
+  title: string;
+  roleLabel: string;
+  speaking: boolean;
+  cam?: ReturnType<typeof useTracks>[number];
+  tone: 'customer' | 'ai' | 'support';
+}) {
   const bg =
     tone === 'ai'
       ? 'from-violet-600 to-fuchsia-600'
