@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Logo, Monitor, Shield, Spark, UserIcon, UserPlus } from '@/components/icons';
-import { publicProducts, startDemo } from '@/lib/api';
+import { startDemo } from '@/lib/api';
 
 const FEATURES = [
   { icon: Monitor, title: 'Real product, live', text: 'MetaMate signs in and walks you through the actual app on a shared screen.' },
@@ -12,36 +12,83 @@ const FEATURES = [
   { icon: Shield, title: 'Secure by design', text: 'Credentials stay on the server. The AI never sees a password.' },
 ];
 
-type Form = { name: string; email: string; company: string; interest: string; product_slug: string };
+type Form = { name: string; email: string; company: string; interest: string; product_url: string };
+type UrlState = 'empty' | 'valid' | 'invalid';
+
+function validateUrl(raw: string): UrlState {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'empty';
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname.includes('.')) {
+      return 'valid';
+    }
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname === 'localhost') {
+      return 'valid';
+    }
+    return 'invalid';
+  } catch {
+    return 'invalid';
+  }
+}
 
 export default function Home() {
   const router = useRouter();
-  const [form, setForm] = useState<Form>({ name: '', email: '', company: '', interest: '', product_slug: '' });
-  const [products, setProducts] = useState<{ slug: string; name: string }[]>([]);
+  const [form, setForm] = useState<Form>({ name: '', email: '', company: '', interest: '', product_url: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    publicProducts().then(setProducts).catch(() => setProducts([]));
-  }, []);
+  const urlState = useMemo(() => validateUrl(form.product_url), [form.product_url]);
+
+  function saveProspectContext() {
+    try {
+      sessionStorage.setItem(
+        'mm-prospect',
+        JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          company: form.company.trim(),
+          interest: form.interest.trim(),
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function onExploreProducts() {
+    saveProspectContext();
+    router.push('/explore-products');
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || urlState !== 'valid') return;
     setBusy(true);
     setError('');
     try {
-      const join = await startDemo(form);
+      const join = await startDemo({
+        name: form.name.trim() || 'Guest',
+        email: form.email.trim(),
+        company: form.company.trim(),
+        interest: form.interest.trim(),
+        product_url: form.product_url.trim(),
+      });
       sessionStorage.setItem(`mm-join-${join.room}`, JSON.stringify(join));
       router.push(`/call/${join.room}`);
     } catch (err) {
-      setError(err instanceof Error && err.message.startsWith('Failed to fetch')
-        ? 'Cannot reach the MetaMate server. Is the backend running?'
-        : 'Could not start the demo. Please try again.');
+      setError(
+        err instanceof Error && err.message.startsWith('Failed to fetch')
+          ? 'Cannot reach the MetaMate server. Is the backend running?'
+          : err instanceof Error
+            ? err.message
+            : 'Could not start the demo. Please try again.',
+      );
       setBusy(false);
     }
   }
 
-  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
   const input =
@@ -103,23 +150,37 @@ export default function Home() {
             className="rounded-3xl border border-white/[.08] bg-white/[.035] p-7 shadow-2xl shadow-black/50 backdrop-blur-xl"
           >
             <h2 className="text-2xl font-semibold tracking-tight text-white">Start your demo</h2>
-            <p className="mt-1 text-sm text-zinc-400">No booking. Your live demo starts straight away.</p>
+            <p className="mt-1 text-sm text-zinc-400">
+              Enter a product URL to start right away, or browse our available products.
+            </p>
 
             <div className="mt-6 space-y-3.5">
-              {products.length > 0 && (
-                <Field label="Product">
-                  <select value={form.product_slug} onChange={set('product_slug')} className={input}>
-                    <option value="">Default product</option>
-                    {products.map(p => (
-                      <option key={p.slug} value={p.slug} className="bg-zinc-900">
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              <Field label="Your name" required>
-                <input autoFocus required value={form.name} onChange={set('name')} placeholder="e.g. Priya Sharma" className={input} />
+              <Field label="Product URL">
+                <input
+                  type="url"
+                  value={form.product_url}
+                  onChange={set('product_url')}
+                  placeholder="https://your-product.example.com"
+                  aria-invalid={urlState === 'invalid'}
+                  aria-describedby={urlState === 'invalid' ? 'url-validation-error' : undefined}
+                  className={`${input} ${urlState === 'invalid' ? 'border-red-500/70 focus:border-red-500' : ''}`}
+                />
+                {urlState === 'invalid' && (
+                  <p id="url-validation-error" className="mt-1.5 text-xs text-red-400">
+                    Enter a valid public URL starting with http:// or https://
+                  </p>
+                )}
+              </Field>
+
+              <Field label="Your name" required={urlState === 'valid'}>
+                <input
+                  autoFocus
+                  required={urlState === 'valid'}
+                  value={form.name}
+                  onChange={set('name')}
+                  placeholder="e.g. Priya Sharma"
+                  className={input}
+                />
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Work email">
@@ -144,17 +205,29 @@ export default function Home() {
               <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">{error}</div>
             )}
 
-            <button
-              disabled={busy}
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
-            >
-              {busy ? (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              ) : (
+            {urlState === 'empty' ? (
+              <button
+                type="button"
+                onClick={onExploreProducts}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110"
+              >
                 <Spark className="h-[18px] w-[18px]" />
-              )}
-              {busy ? 'Starting your demo…' : 'Start demo now'}
-            </button>
+                Explore Our Products
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={busy || urlState === 'invalid'}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busy ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                ) : (
+                  <Spark className="h-[18px] w-[18px]" />
+                )}
+                {busy ? 'Starting your demo…' : 'Start the Demo'}
+              </button>
+            )}
 
             <div className="mt-5 flex items-center justify-between gap-2 text-xs text-zinc-500">
               <span className="flex items-center gap-2">

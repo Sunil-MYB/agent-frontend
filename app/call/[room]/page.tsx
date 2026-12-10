@@ -19,6 +19,7 @@ function CallPage() {
   const router = useRouter();
   const role = search.get('role') === 'teammate' ? 'teammate' : 'prospect';
   const [join, setJoin] = useState<Join | null>(null);
+  const [preparingProduct, setPreparingProduct] = useState('');
   const [error, setError] = useState('');
   const [left, setLeft] = useState(false);
 
@@ -36,7 +37,9 @@ function CallPage() {
   useEffect(() => {
     const saved = role === 'prospect' ? sessionStorage.getItem(`mm-join-${room}`) : null;
     if (saved) {
-      setJoin(JSON.parse(saved));
+      const parsed = JSON.parse(saved) as Join;
+      if (parsed.product_name) setPreparingProduct(parsed.product_name);
+      setJoin(parsed);
       return;
     }
     let name = search.get('name') || '';
@@ -83,8 +86,12 @@ function CallPage() {
           <Logo className="h-14 w-14 text-xl" />
           <span className="absolute -inset-2 animate-ping rounded-2xl border border-violet-400/40" />
         </div>
-        <p className="mt-6 text-lg font-medium text-white">Connecting to your demo…</p>
-        <p className="mt-1 text-sm text-zinc-500">MetaMate is getting the product ready</p>
+        <p className="mt-6 text-lg font-medium text-white">
+          {preparingProduct ? `Connecting to ${preparingProduct} demo…` : 'Connecting to your demo…'}
+        </p>
+        <p className="mt-1 text-sm text-zinc-500">
+          {preparingProduct ? `MetaMate is getting ${preparingProduct} ready` : 'MetaMate is getting the product ready'}
+        </p>
       </Screen>
     );
 

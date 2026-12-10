@@ -11,7 +11,7 @@ export default function OnboardUrlPage() {
   const [people, setPeople] = useState<SupportPerson[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [form, setForm] = useState({
-    name: '', url: '', description: '', status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
+    name: '', url: '', description: '', thumbnail_url: '', category: '', status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
     login_type: 'NONE', login_email: '', login_password: '',
   });
   const [error, setError] = useState('');
@@ -30,6 +30,8 @@ export default function OnboardUrlPage() {
         name: form.name,
         url: form.url,
         description: form.description,
+        thumbnail_url: form.thumbnail_url,
+        category: form.category,
         status: form.status,
         login_type: form.login_type,
         login_email: form.login_email,
@@ -55,6 +57,14 @@ export default function OnboardUrlPage() {
         <label className="block text-sm text-zinc-400">Description
           <textarea className={`${fieldClass} mt-1`} rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Product demonstration application" />
         </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm text-zinc-400">Category <span className="text-zinc-600">(optional)</span>
+            <input className={`${fieldClass} mt-1`} value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="e.g. Business Management" />
+          </label>
+          <label className="block text-sm text-zinc-400">Thumbnail URL <span className="text-zinc-600">(optional)</span>
+            <input type="url" className={`${fieldClass} mt-1`} value={form.thumbnail_url} onChange={e => setForm({ ...form, thumbnail_url: e.target.value })} placeholder="https://example.com/thumbnail.png" />
+          </label>
+        </div>
         <label className="block text-sm text-zinc-400">Status
           <select className={`${fieldClass} mt-1`} value={form.status} onChange={e => setForm({ ...form, status: e.target.value as 'ACTIVE' | 'INACTIVE' })}>
             <option value="ACTIVE">Active</option>

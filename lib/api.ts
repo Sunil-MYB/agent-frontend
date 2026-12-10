@@ -1,6 +1,30 @@
 export const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
 
-export type Join = { room: string; token: string; url: string; guest_token?: string | null };
+export type Join = {
+  room: string;
+  token: string;
+  url: string;
+  guest_token?: string | null;
+  product_name?: string | null;
+};
+
+export type AvailableProduct = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  thumbnailUrl: string;
+  category: string;
+  crawl_status: string;
+};
+
+export type AvailableProductsResponse = {
+  data: AvailableProduct[];
+  total: number;
+  page: number;
+  limit: number;
+  categories: string[];
+};
 
 export type Account = {
   id: string;
@@ -65,6 +89,21 @@ export function publicProducts(): Promise<{ slug: string; name: string; crawl_st
   return api('/api/products/public');
 }
 
+export function availableProducts(params?: {
+  search?: string;
+  category?: string;
+  page?: number;
+  limit?: number;
+}): Promise<AvailableProductsResponse> {
+  const q = new URLSearchParams();
+  if (params?.search?.trim()) q.set('search', params.search.trim());
+  if (params?.category?.trim()) q.set('category', params.category.trim());
+  if (params?.page) q.set('page', String(params.page));
+  if (params?.limit) q.set('limit', String(params.limit));
+  const suffix = q.toString() ? `?${q}` : '';
+  return api(`/api/products/available${suffix}`);
+}
+
 export function adminProducts() {
   return api('/api/products');
 }
@@ -103,13 +142,23 @@ export function adminAnalytics() {
   return api('/api/analytics');
 }
 
-export async function startDemo(body: { name: string; email: string; company: string; interest: string; product_slug?: string }): Promise<Join> {
+export async function startDemo(body: {
+  name: string;
+  email: string;
+  company: string;
+  interest: string;
+  product_id?: string;
+  product_slug?: string;
+  product_url?: string;
+  product_username?: string;
+  product_password?: string;
+}): Promise<Join> {
   const r = await fetch(`${BACKEND}/api/session`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new Error(await errorText(r));
   return r.json();
 }
 
@@ -143,6 +192,8 @@ export type ProductUrl = {
   url: string;
   slug: string;
   description: string;
+  thumbnail_url?: string;
+  category?: string;
   status: 'ACTIVE' | 'INACTIVE';
   has_credentials: boolean;
   login_type: 'NONE' | 'EMAIL_PASSWORD' | 'USERNAME_PASSWORD' | 'SSO';
@@ -354,14 +405,14 @@ export function onboardedProduct(id: string): Promise<ProductUrl> {
 }
 
 export function onboardProduct(body: {
-  name: string; url: string; description?: string; status?: 'ACTIVE' | 'INACTIVE';
+  name: string; url: string; description?: string; thumbnail_url?: string; category?: string; status?: 'ACTIVE' | 'INACTIVE';
   support_person_ids?: string[]; login_type?: string; login_email?: string; demo_password?: string;
 }): Promise<ProductUrl> {
   return api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function updateOnboardedProduct(id: string, body: Partial<{
-  name: string; url: string; description: string; status: 'ACTIVE' | 'INACTIVE';
+  name: string; url: string; description: string; thumbnail_url: string; category: string; status: 'ACTIVE' | 'INACTIVE';
   login_type: string; login_email: string; demo_password: string;
 }>): Promise<ProductUrl> {
   return api(`/api/admin/products/${id}`, { method: 'PATCH', body: JSON.stringify(body) });

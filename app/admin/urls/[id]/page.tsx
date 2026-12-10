@@ -23,7 +23,7 @@ export default function UrlDetailPage() {
   const [people, setPeople] = useState<SupportPerson[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [form, setForm] = useState({
-    name: '', url: '', description: '', status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
+    name: '', url: '', description: '', thumbnail_url: '', category: '', status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
     login_type: 'NONE', login_email: '', login_password: '',
   });
   const [error, setError] = useState('');
@@ -38,7 +38,8 @@ export default function UrlDetailPage() {
     setProduct(row);
     setPeople(active);
     setForm({
-      name: row.name, url: row.url, description: row.description, status: row.status,
+      name: row.name, url: row.url, description: row.description,
+      thumbnail_url: row.thumbnail_url || '', category: row.category || '', status: row.status,
       login_type: row.login_type || 'NONE', login_email: row.login_email || '', login_password: '',
     });
   }
@@ -63,6 +64,8 @@ export default function UrlDetailPage() {
         name: form.name,
         url: form.url,
         description: form.description,
+        thumbnail_url: form.thumbnail_url,
+        category: form.category,
         status: form.status,
         login_type: form.login_type,
         login_email: form.login_email,
@@ -70,7 +73,8 @@ export default function UrlDetailPage() {
       });
       setProduct(saved);
       setForm({
-        name: saved.name, url: saved.url, description: saved.description, status: saved.status,
+        name: saved.name, url: saved.url, description: saved.description,
+        thumbnail_url: saved.thumbnail_url || '', category: saved.category || '', status: saved.status,
         login_type: saved.login_type || 'NONE', login_email: saved.login_email || '', login_password: '',
       });
       setNotice('URL details saved.');
@@ -137,6 +141,8 @@ export default function UrlDetailPage() {
               <p><span className="text-zinc-500">URL · </span><a className="text-violet-300 break-all" href={product.url} target="_blank" rel="noreferrer">{product.url}</a></p>
               <p><span className="text-zinc-500">Status · </span>{product.status === 'ACTIVE' ? 'Active' : 'Inactive'}</p>
               <p><span className="text-zinc-500">Description · </span>{product.description || 'No description'}</p>
+              <p><span className="text-zinc-500">Category · </span>{product.category || 'Uncategorized'}</p>
+              <p><span className="text-zinc-500">Thumbnail · </span>{product.thumbnail_url ? <a className="text-violet-300 break-all" href={product.thumbnail_url} target="_blank" rel="noreferrer">{product.thumbnail_url}</a> : 'Fallback gradient'}</p>
               <p><span className="text-zinc-500">Assigned now · </span>{product.assigned_support_count}</p>
               <p><span className="text-zinc-500">Login type · </span>{loginLabel(product.login_type)}</p>
               <p><span className="text-zinc-500">Email · </span>{product.login_email || 'Not set'}</p>
@@ -149,6 +155,10 @@ export default function UrlDetailPage() {
                 <input required className={fieldClass} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
                 <input required type="url" className={fieldClass} value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} />
                 <textarea className={fieldClass} rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input className={fieldClass} value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="Category (optional)" />
+                  <input type="url" className={fieldClass} value={form.thumbnail_url} onChange={e => setForm({ ...form, thumbnail_url: e.target.value })} placeholder="Thumbnail URL (optional)" />
+                </div>
                 <select className={fieldClass} value={form.status} onChange={e => setForm({ ...form, status: e.target.value as 'ACTIVE' | 'INACTIVE' })}>
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
