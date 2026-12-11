@@ -3,11 +3,12 @@
 import { LiveKitRoom } from '@livekit/components-react';
 import { DisconnectReason } from 'livekit-client';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CallView } from '@/components/CallView';
 import PostCallFeedback from '@/components/PostCallFeedback';
 import { ArrowLeft, Logo } from '@/components/icons';
 import { type Join, joinToken, sessionStatus } from '@/lib/api';
+import { isIntentionalStreamClosure } from '@/lib/useSafeTranscriptions';
 
 type PostCallInfo = {
   session_id: string;
@@ -29,7 +30,31 @@ function CallPage() {
   const [postCall, setPostCall] = useState<PostCallInfo | null>(null);
   const [preparingProduct, setPreparingProduct] = useState('');
   const [error, setError] = useState('');
+  const [connectionLost, setConnectionLost] = useState(false);
   const [left, setLeft] = useState(false);
+  const [reconnectTick, setReconnectTick] = useState(0);
+  const intentionalEndRef = useRef(false);
+  const endedOnceRef = useRef(false);
+
+  const finalizeEnded = useCallback(() => {
+    if (endedOnceRef.current) return;
+    endedOnceRef.current = true;
+    intentionalEndRef.current = true;
+    if (role === 'prospect') sessionStorage.removeItem(`mm-join-${room}`);
+    setConnectionLost(false);
+    setLeft(true);
+  }, [role, room]);
+
+  const verifyMeetingEnded = useCallback(async (): Promise<boolean> => {
+    if (intentionalEndRef.current) return true;
+    if (!join?.session_id || !join?.guest_token) return false;
+    try {
+      const st = await sessionStatus(join.session_id, join.guest_token);
+      return st.status === 'ENDED' || st.status === 'COMPLETED' || st.status === 'FAILED';
+    } catch {
+      return false;
+    }
+  }, [join]);
 
   useEffect(() => {
     const original = console.error;
@@ -96,16 +121,37 @@ function CallPage() {
     let name = search.get('name') || '';
     if (!name) name = window.prompt('Your name') || (role === 'teammate' ? 'Teammate' : 'Guest');
     joinToken(room, role, name).then(setJoin).catch(e => setError(String(e.message || e)));
-  }, [room, role, search]);
+  }, [room, role, search, reconnectTick]);
 
-  if (error)
+  if (error || connectionLost)
     return (
       <Screen>
-        <p className="text-xl font-semibold text-white">Could not join the call</p>
-        <p className="mt-2 text-sm text-zinc-400">{error}</p>
-        <button onClick={() => router.push('/')} className="mt-6 rounded-xl bg-white/10 px-5 py-2.5 text-sm font-medium hover:bg-white/15">
-          Back to start
-        </button>
+        <p className="text-xl font-semibold text-white">
+          {connectionLost ? 'Connection to the call was interrupted' : 'Could not join the call'}
+        </p>
+        <p className="mt-2 max-w-md text-center text-sm text-zinc-400">
+          {connectionLost
+            ? 'Your demo session may still be active. You can reconnect now or return home.'
+            : error}
+        </p>
+        <div className="mt-6 flex gap-3">
+          {connectionLost && (
+            <button
+              onClick={() => {
+                setConnectionLost(false);
+                setError('');
+                setJoin(null);
+                setReconnectTick(t => t + 1);
+              }}
+              className="rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500"
+            >
+              Reconnect
+            </button>
+          )}
+          <button onClick={() => router.push('/')} className="rounded-xl bg-white/10 px-5 py-2.5 text-sm font-medium hover:bg-white/15">
+            Back to start
+          </button>
+        </div>
       </Screen>
     );
 
@@ -176,13 +222,34 @@ function CallPage() {
       audio
       video={role === 'teammate'}
       onError={error => {
-        if (!isReconnectNoise(error)) setError(error.message);
+        if (
+          isReconnectNoise(error) ||
+          isIntentionalStreamClosure(error, { intentionalEnd: intentionalEndRef.current })
+        ) {
+          return;
+        }
+        verifyMeetingEnded()
+          .then(ended => {
+            if (ended) finalizeEnded();
+            else setError(error.message);
+          })
+          .catch(() => setError(error.message));
       }}
       onDisconnected={reason => {
-        if (reason === DisconnectReason.CLIENT_INITIATED || reason === DisconnectReason.ROOM_DELETED) {
-          if (role === 'prospect') sessionStorage.removeItem(`mm-join-${room}`);
-          setLeft(true);
+        if (
+          intentionalEndRef.current ||
+          reason === DisconnectReason.CLIENT_INITIATED ||
+          reason === DisconnectReason.ROOM_DELETED
+        ) {
+          finalizeEnded();
+          return;
         }
+        verifyMeetingEnded()
+          .then(ended => {
+            if (ended) finalizeEnded();
+            else setConnectionLost(true);
+          })
+          .catch(() => setConnectionLost(true));
       }}
       data-lk-theme="default"
       className="h-screen"
@@ -191,10 +258,9 @@ function CallPage() {
         role={role}
         sessionId={join.session_id || undefined}
         guestToken={join.guest_token || undefined}
-        onMeetingEnded={() => {
-          if (role === 'prospect') sessionStorage.removeItem(`mm-join-${room}`);
-          setLeft(true);
-        }}
+        intentionalEndRef={intentionalEndRef}
+        verifyMeetingEnded={verifyMeetingEnded}
+        onMeetingEnded={finalizeEnded}
       />
     </LiveKitRoom>
   );

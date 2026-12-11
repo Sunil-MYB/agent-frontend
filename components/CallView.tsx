@@ -10,11 +10,11 @@ import {
   useRoomContext,
   useTrackToggle,
   useTracks,
-  useTranscriptions,
 } from '@livekit/components-react';
 import { type Participant, Track } from 'livekit-client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endDemoSession } from '@/lib/api';
+import { isIntentionalStreamClosure, useSafeTranscriptions } from '@/lib/useSafeTranscriptions';
 import { Calendar, Cam, CamOff, Handback, Logo, Mic, MicOff, Monitor, PhoneOff, Send, Spark, UserPlus, Users } from './icons';
 
 type Role = 'prospect' | 'teammate';
@@ -28,11 +28,15 @@ export function CallView({
   role,
   sessionId,
   guestToken,
+  intentionalEndRef: parentIntentionalEndRef,
+  verifyMeetingEnded,
   onMeetingEnded,
 }: {
   role: Role;
   sessionId?: string;
   guestToken?: string;
+  intentionalEndRef?: MutableRefObject<boolean>;
+  verifyMeetingEnded?: () => Promise<boolean>;
   onMeetingEnded?: () => void;
 }) {
   const room = useRoomContext();
@@ -40,13 +44,30 @@ export function CallView({
   const [notices, setNotices] = useState<Notice[]>([]);
   const [action, setAction] = useState('');
   const [agentMode, setAgentMode] = useState<'active' | 'standby'>('active');
+  const localIntentionalEndRef = useRef(false);
+  const intentionalEndRef = parentIntentionalEndRef || localIntentionalEndRef;
+  const endedHandledRef = useRef(false);
   const agent = participants.find(p => p.isAgent);
 
-  const pushNotice = (title: string, text: string, tone: Notice['tone'] = 'info') => {
+  const pushNotice = useCallback((title: string, text: string, tone: Notice['tone'] = 'info') => {
     const id = Date.now() + Math.random();
     setNotices(n => [...n, { id, title, text, tone }]);
     setTimeout(() => setNotices(n => n.filter(x => x.id !== id)), 10000);
-  };
+  }, []);
+
+  const finalizeEnded = useCallback(() => {
+    if (endedHandledRef.current) return;
+    endedHandledRef.current = true;
+    intentionalEndRef.current = true;
+    try {
+      room.localParticipant.trackPublications.forEach(pub => {
+        pub.track?.stop();
+        pub.track?.mediaStreamTrack?.stop();
+      });
+    } catch {}
+    room.disconnect().catch(() => {});
+    onMeetingEnded?.();
+  }, [intentionalEndRef, onMeetingEnded, room]);
 
   const { send } = useDataChannel(TOPIC, msg => {
     let data: any;
@@ -79,8 +100,7 @@ export function CallView({
     } else if (data.type === 'notice') {
       pushNotice('MetaMate', data.text);
     } else if (data.type === 'meeting_ended') {
-      room.disconnect().catch(() => {});
-      onMeetingEnded?.();
+      finalizeEnded();
     }
   });
 
@@ -100,12 +120,26 @@ export function CallView({
             sendEvent={sendEvent}
             sessionId={sessionId}
             guestToken={guestToken}
-            onMeetingEnded={onMeetingEnded}
+            intentionalEndRef={intentionalEndRef}
+            verifyMeetingEnded={verifyMeetingEnded}
+            onMeetingEnded={finalizeEnded}
+            onEndError={msg => pushNotice('Could not end meeting', msg, 'info')}
           />
         </div>
         <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[.07] bg-[#0b0b14]/80 shadow-xl shadow-black/30">
           <People participants={participants} />
-          <Transcript participants={participants} agent={agent} />
+          <Transcript
+            participants={participants}
+            agent={agent}
+            intentionalEndRef={intentionalEndRef}
+            verifyMeetingEnded={verifyMeetingEnded}
+            onConfirmedEnded={finalizeEnded}
+            onUnexpectedStreamError={err => {
+              if (!isIntentionalStreamClosure(err, { intentionalEnd: intentionalEndRef.current })) {
+                pushNotice('Stream interrupted', err.message || 'Live transcript stream was interrupted.', 'info');
+              }
+            }}
+          />
           <Composer role={role} sendEvent={sendEvent} />
         </aside>
       </div>
@@ -273,14 +307,20 @@ function ControlBar({
   sendEvent,
   sessionId,
   guestToken,
+  intentionalEndRef,
+  verifyMeetingEnded,
   onMeetingEnded,
+  onEndError,
 }: {
   role: Role;
   agentMode: 'active' | 'standby';
   sendEvent: (p: object) => Promise<void>;
   sessionId?: string;
   guestToken?: string;
-  onMeetingEnded?: () => void;
+  intentionalEndRef: MutableRefObject<boolean>;
+  verifyMeetingEnded?: () => Promise<boolean>;
+  onMeetingEnded: () => void;
+  onEndError: (message: string) => void;
 }) {
   const room = useRoomContext();
   const mic = useTrackToggle({ source: Track.Source.Microphone });
@@ -295,22 +335,20 @@ function ControlBar({
   async function handleEndCall() {
     if (ending) return;
     setEnding(true);
-    try {
-      room.localParticipant.trackPublications.forEach(pub => {
-        pub.track?.stop();
-      });
-    } catch {}
     if (role === 'prospect' && sessionId && guestToken) {
       try {
         await endDemoSession(sessionId, guestToken, 'CUSTOMER_ENDED');
-      } catch {
-        // Disconnect cleanly even if the backend already terminated the session.
+      } catch (err) {
+        const alreadyEnded = verifyMeetingEnded ? await verifyMeetingEnded().catch(() => false) : false;
+        if (!alreadyEnded) {
+          setEnding(false);
+          onEndError(err instanceof Error ? err.message : 'Please try ending the call again.');
+          return;
+        }
       }
     }
-    try {
-      await room.disconnect();
-    } catch {}
-    onMeetingEnded?.();
+    intentionalEndRef.current = true;
+    onMeetingEnded();
   }
 
   return (
@@ -424,8 +462,29 @@ function Tile({ participant, cam }: { participant: Participant; cam?: ReturnType
 
 /* ---------------- transcript ---------------- */
 
-function Transcript({ participants, agent }: { participants: Participant[]; agent?: Participant }) {
-  const lines = useTranscriptions();
+function Transcript({
+  participants,
+  agent,
+  intentionalEndRef,
+  verifyMeetingEnded,
+  onConfirmedEnded,
+  onUnexpectedStreamError,
+}: {
+  participants: Participant[];
+  agent?: Participant;
+  intentionalEndRef: MutableRefObject<boolean>;
+  verifyMeetingEnded?: () => Promise<boolean>;
+  onConfirmedEnded: () => void;
+  onUnexpectedStreamError?: (error: Error) => void;
+}) {
+  const room = useRoomContext();
+  const lines = useSafeTranscriptions({
+    room,
+    intentionalEndRef,
+    verifyMeetingEnded,
+    onConfirmedEnded,
+    onUnexpectedStreamError,
+  });
   const end = useRef<HTMLDivElement>(null);
   const info = useMemo(
     () =>

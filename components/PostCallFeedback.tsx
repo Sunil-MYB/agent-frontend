@@ -323,14 +323,14 @@ export default function PostCallFeedback({
             disabled={busy}
             className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
           >
-            {skipping ? 'Skipping…' : 'Skip'}
+            {skipping ? 'Skipping…' : 'Skip feedback'}
           </button>
           <button
             type="submit"
             disabled={busy}
             className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:opacity-50"
           >
-            {submitting ? 'Submitting…' : 'Submit feedback'}
+            {submitting ? 'Submitting…' : 'Submit Feedback'}
           </button>
         </div>
       </div>

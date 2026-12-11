@@ -53,11 +53,16 @@ export default function SupportFrame({ title, children }: { title: string; child
         return next;
       });
     };
+    const onRefresh = () => {
+      load();
+    };
     window.addEventListener('mm-support-availability', onChange);
+    window.addEventListener('mm-support-refresh', onRefresh);
     return () => {
       alive = false;
       clearInterval(timer);
       window.removeEventListener('mm-support-availability', onChange);
+      window.removeEventListener('mm-support-refresh', onRefresh);
     };
   }, [router]);
 
@@ -212,7 +217,12 @@ function SupportShell({
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-zinc-100">{user.full_name}</p>
               <p className="truncate text-[11px] text-zinc-500">
-                {user.department || 'Support'} · {user.availability_status}
+                {user.department || 'Support'} ·{' '}
+                {user.in_active_call
+                  ? 'BUSY (In call)'
+                  : user.effective_availability && user.effective_availability !== user.availability_status
+                    ? `${user.effective_availability} (${user.availability_status})`
+                    : user.availability_status}
               </p>
               <button onClick={onLogout} className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300">
                 <LogOut className="h-3.5 w-3.5" />
