@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { adminLogin, clearAuth, currentAccount, saveAuth } from '@/lib/api';
-import { Banner, fieldClass } from '@/components/AdminFrame';
+import { AuthShell, EmailField, PasswordField } from '@/components/AuthShell';
+import { Monitor, Shield, Users } from '@/components/icons';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -40,19 +40,30 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <main className="min-h-screen grid place-items-center px-6">
-      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-3">
-        <p className="text-xs uppercase tracking-widest text-violet-300">MetaMate</p>
-        <h1 className="text-2xl font-semibold">Admin login</h1>
-        <p className="text-sm text-zinc-400">Only administrator accounts can open the admin portal.</p>
-        <input className={fieldClass} type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Admin email" />
-        <input className={fieldClass} type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" />
-        <Banner kind="err" text={error} />
-        <button disabled={busy} className="w-full rounded-lg bg-violet-600 py-2 disabled:opacity-60">
-          {busy ? 'Signing in…' : 'Log in'}
-        </button>
-        <Link href="/" className="block text-sm text-zinc-500">Back to the demo</Link>
-      </form>
-    </main>
+    <AuthShell
+      badge="Admin portal"
+      headline="Run every demo"
+      accent="from one place."
+      intro="Onboard products, manage your support team and see how every live demo went."
+      points={[
+        { icon: Monitor, title: 'Products & URLs', text: 'Onboard a product once. MetaMate learns and demos it live.' },
+        { icon: Users, title: 'Support team', text: 'Assign the right people to each product for live handoffs.' },
+        { icon: Shield, title: 'Reports & feedback', text: 'Transcripts, AI summaries and prospect ratings for every call.' },
+      ]}
+      title="Admin sign in"
+      subtitle="Only administrator accounts can open the admin portal."
+      error={error}
+      busy={busy}
+      submitLabel="Sign in to admin"
+      onSubmit={onSubmit}
+      links={[
+        { href: '/', label: 'Back to the demo' },
+        { href: '/support/login', label: 'Support login' },
+        { href: '/team', label: 'Teammate login' },
+      ]}
+    >
+      <EmailField label="Admin email" value={email} onChange={setEmail} placeholder="admin@company.com" />
+      <PasswordField value={password} onChange={setPassword} autoFocus />
+    </AuthShell>
   );
 }

@@ -2,8 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ReactNode, useEffect, useState } from 'react';
+import { type ComponentType, ReactNode, useEffect, useState } from 'react';
 import { Account, clearAuth, currentAccount } from '@/lib/api';
+import { FileText, Grid, Headset, LinkIcon, LinkPlus, LogOut, Logo, UserPlus } from '@/components/icons';
+
+/** Signed-in admin kept across tab switches so the frame does not reload on every page. */
+let cachedAdmin: Account | null = null;
 
 function navActive(path: string, href: string) {
   if (href === '/admin') return path === '/admin';
@@ -13,69 +17,147 @@ function navActive(path: string, href: string) {
   return path === href;
 }
 
-const LINKS = [
-  ['/admin', 'Dashboard'],
-  ['/admin/urls', 'URL Management'],
-  ['/admin/urls/new', 'Onboard URL'],
-  ['/admin/support', 'Support persons'],
-  ['/admin/support/new', 'Onboard support'],
-  ['/admin/reports', 'Meeting Reports'],
+const LINKS: [string, string, ComponentType<{ className?: string }>][] = [
+  ['/admin', 'Dashboard', Grid],
+  ['/admin/urls', 'URL Management', LinkIcon],
+  ['/admin/urls/new', 'Onboard URL', LinkPlus],
+  ['/admin/support', 'Support persons', Headset],
+  ['/admin/support/new', 'Onboard support', UserPlus],
+  ['/admin/reports', 'Meeting Reports', FileText],
 ];
 
-export const fieldClass = 'w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 outline-none focus:border-violet-500';
+export const fieldClass =
+  'w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 outline-none transition [color-scheme:dark] focus:border-violet-500/70 focus:bg-white/[.06] focus:ring-4 focus:ring-violet-500/15';
+
+export const labelClass = 'mb-1.5 block text-[13px] font-medium text-zinc-300';
+
+export const cardClass = 'rounded-2xl border border-white/[.08] bg-white/[.03] backdrop-blur';
 
 export function Banner({ kind, text }: { kind: 'ok' | 'err'; text: string }) {
   if (!text) return null;
-  return <p className={`text-sm ${kind === 'ok' ? 'text-emerald-400' : 'text-red-400'}`}>{text}</p>;
+  return (
+    <p
+      role={kind === 'err' ? 'alert' : 'status'}
+      className={`rounded-xl border px-3.5 py-2.5 text-sm ${
+        kind === 'ok'
+          ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+          : 'border-red-500/25 bg-red-500/10 text-red-300'
+      }`}
+    >
+      {text}
+    </p>
+  );
 }
 
-export default function AdminFrame({ title, children }: { title: string; children: ReactNode }) {
+function initials(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(part => part[0]?.toUpperCase())
+      .join('') || 'A'
+  );
+}
+
+export default function AdminFrame({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const path = usePathname();
-  const [user, setUser] = useState<Account | null>(null);
+  const [user, setUser] = useState<Account | null>(cachedAdmin);
 
   useEffect(() => {
     currentAccount()
       .then(account => {
         if (account.role !== 'ADMIN') throw new Error('not admin');
+        cachedAdmin = account;
         setUser(account);
       })
       .catch(() => {
+        cachedAdmin = null;
         clearAuth();
         router.replace('/admin/login');
       });
   }, [router]);
 
   if (!user) {
-    return <main className="min-h-screen grid place-items-center text-zinc-400">Checking access…</main>;
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#07070d] text-sm text-zinc-400">
+        <span className="flex items-center gap-3">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-violet-400/30 border-t-violet-300" />
+          Checking access…
+        </span>
+      </main>
+    );
   }
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-zinc-800">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-violet-300">MetaMate admin</p>
-            <h1 className="text-xl font-semibold">{title}</h1>
+    <div className="relative flex min-h-screen bg-[#07070d] text-zinc-100">
+      <div className="pointer-events-none fixed inset-0 bg-[linear-gradient(rgba(255,255,255,.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
+      <div className="pointer-events-none fixed -bottom-48 right-0 h-[520px] w-[620px] rounded-full bg-violet-700/15 blur-[140px]" />
+
+      <aside className="sticky top-0 z-10 flex h-screen w-60 shrink-0 flex-col border-r border-white/[.06] bg-[#0b0b13]/90 backdrop-blur-xl">
+        <Link href="/admin" className="flex items-center gap-3 px-5 py-5">
+          <Logo className="h-9 w-9 text-sm" />
+          <span className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-400">MetaMate admin</span>
+        </Link>
+        <nav className="flex-1 space-y-1 px-3">
+          {LINKS.map(([href, label, Icon]) => {
+            const active = navActive(path, href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
+                  active
+                    ? 'bg-gradient-to-r from-violet-600 to-indigo-600 font-medium text-white shadow-lg shadow-violet-900/40'
+                    : 'text-zinc-400 hover:bg-white/[.05] hover:text-zinc-100'
+                }`}
+              >
+                <Icon className="h-[18px] w-[18px]" />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="m-3 flex items-center gap-3 rounded-xl border border-white/[.06] bg-white/[.03] p-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-xs font-semibold text-white">
+            {initials(user.full_name)}
           </div>
-          <div className="text-right">
-            <p className="text-sm text-zinc-300">{user.full_name}</p>
-            <button onClick={() => { clearAuth(); router.push('/admin/login'); }} className="text-sm text-zinc-500">Log out</button>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-zinc-100">{user.full_name}</p>
+            <button
+              onClick={() => {
+                cachedAdmin = null;
+                clearAuth();
+                router.push('/admin/login');
+              }}
+              className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Log out
+            </button>
           </div>
         </div>
-        <nav className="max-w-6xl mx-auto px-6 pb-3 flex flex-wrap gap-2 text-sm">
-          {LINKS.map(([href, label]) => (
-            <Link
-              key={href}
-              href={href}
-              className={`rounded-lg px-3 py-1.5 ${navActive(path, href) ? 'bg-violet-600 text-white' : 'bg-zinc-900 text-zinc-300'}`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-      </header>
-      <main className="max-w-6xl mx-auto px-6 py-8">{children}</main>
+      </aside>
+
+      <main className="relative min-w-0 flex-1 overflow-x-clip px-8 pb-5 pt-6">
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-white">{title}</h1>
+            {action}
+          </div>
+          {children}
+        </div>
+      </main>
     </div>
   );
 }

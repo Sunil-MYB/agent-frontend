@@ -92,16 +92,16 @@ export default function Home() {
     setForm({ ...form, [k]: e.target.value });
 
   const input =
-    'w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-[15px] text-white placeholder:text-zinc-600 outline-none transition focus:border-violet-500/70 focus:bg-black/40 focus:ring-4 focus:ring-violet-500/15';
+    'w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm [@media(max-height:720px)]:py-2 text-white placeholder:text-zinc-600 outline-none transition focus:border-violet-500/70 focus:bg-black/40 focus:ring-4 focus:ring-violet-500/15';
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#07070d] lg:h-screen">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#07070d]">
       {/* background glow */}
       <div className="pointer-events-none absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-violet-600/25 blur-[120px]" />
       <div className="pointer-events-none absolute -bottom-48 right-0 h-[520px] w-[620px] rounded-full bg-indigo-600/20 blur-[130px]" />
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.025)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
 
-      <div className="relative mx-auto grid h-full max-w-6xl items-center gap-12 px-6 py-8 lg:grid-cols-[1.1fr_1fr] lg:px-10">
+      <div className="relative mx-auto grid min-h-screen max-w-6xl items-center gap-10 px-6 py-6 lg:grid-cols-[1.1fr_1fr] lg:px-10">
         {/* left: brand */}
         <section className="hidden lg:block">
           <div className="flex items-center gap-3">
@@ -112,26 +112,26 @@ export default function Home() {
             </span>
           </div>
 
-          <h1 className="mt-8 text-5xl font-semibold leading-[1.08] tracking-tight text-white">
+          <h1 className="mt-6 text-4xl font-semibold leading-[1.08] tracking-tight text-white xl:text-5xl [@media(max-height:720px)]:mt-4 [@media(max-height:720px)]:text-4xl">
             Your demo&apos;s
             <br />
             <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-indigo-300 bg-clip-text text-transparent">
               best teammate.
             </span>
           </h1>
-          <p className="mt-4 max-w-md text-[17px] leading-relaxed text-zinc-400">
+          <p className="mt-3 max-w-md text-base leading-relaxed text-zinc-400 [@media(max-height:720px)]:mt-2 [@media(max-height:720px)]:text-sm">
             A live, voice-guided walkthrough of the real product, any time of day, with a human one click away.
           </p>
 
-          <div className="mt-8 space-y-3">
+          <div className="mt-6 space-y-2.5 [@media(max-height:720px)]:mt-4">
             {FEATURES.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="flex gap-4 rounded-2xl border border-white/[.06] bg-white/[.025] p-3.5 backdrop-blur">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-300">
+              <div key={title} className="flex items-center gap-3.5 rounded-2xl border border-white/[.06] bg-white/[.025] px-3.5 py-3 backdrop-blur [@media(max-height:720px)]:py-2.5">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-300">
                   <Icon className="h-5 w-5" />
                 </div>
                 <div>
                   <p className="font-medium text-zinc-100">{title}</p>
-                  <p className="text-sm text-zinc-400">{text}</p>
+                  <p className="text-sm leading-snug text-zinc-400">{text}</p>
                 </div>
               </div>
             ))}
@@ -147,14 +147,14 @@ export default function Home() {
 
           <form
             onSubmit={onSubmit}
-            className="rounded-3xl border border-white/[.08] bg-white/[.035] p-7 shadow-2xl shadow-black/50 backdrop-blur-xl"
+            className="rounded-3xl border border-white/[.08] bg-white/[.035] p-6 shadow-2xl shadow-black/50 backdrop-blur-xl [@media(max-height:720px)]:p-5"
           >
             <h2 className="text-2xl font-semibold tracking-tight text-white">Start your demo</h2>
             <p className="mt-1 text-sm text-zinc-400">
               Enter a product URL to start right away, or browse our available products.
             </p>
 
-            <div className="mt-6 space-y-3.5">
+            <div className="mt-5 space-y-3 [@media(max-height:720px)]:mt-4">
               <Field label="Product URL">
                 <input
                   type="url"
@@ -209,7 +209,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={onExploreProducts}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110"
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110"
               >
                 <Spark className="h-[18px] w-[18px]" />
                 Explore Our Products
@@ -218,7 +218,7 @@ export default function Home() {
               <button
                 type="submit"
                 disabled={busy || urlState === 'invalid'}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-[15px] font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
@@ -229,7 +229,7 @@ export default function Home() {
               </button>
             )}
 
-            <div className="mt-5 flex items-center justify-between gap-2 text-xs text-zinc-500">
+            <div className="mt-4 flex items-center justify-between gap-2 text-xs text-zinc-500">
               <span className="flex items-center gap-2">
                 <UserIcon className="h-4 w-4 text-violet-300/80" />
                 Best on Chrome with a headset
