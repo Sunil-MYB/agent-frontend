@@ -12,10 +12,15 @@ export type Join = {
 export type MeetingStatus = {
   sessionId: string;
   roomName: string;
+  productName?: string;
   status: string;
   endedBy?: string | null;
   reason?: string | null;
   endedAt?: string | null;
+  activeSpecialistCount?: number;
+  pendingSpecialistCount?: number;
+  maxSpecialists?: number;
+  maxParticipants?: number;
 };
 
 export type AvailableProduct = {
@@ -296,6 +301,9 @@ export type IncomingCallPayload = {
   session_id: string;
   room_name: string;
   caller_identity: string;
+  invitation_kind?: 'AI_HANDOFF' | 'SPECIALIST_INVITE' | string;
+  invited_by_user_id?: string;
+  invited_by_name?: string;
   product_id: string;
   product_name: string;
   customer_name: string;
@@ -307,6 +315,46 @@ export type IncomingCallPayload = {
   status: string;
   teammate_id?: string;
   teammate_name?: string;
+};
+
+export type EligibleSpecialist = {
+  id: string;
+  full_name: string;
+  initials: string;
+  department: string;
+  designation: string;
+  expertise: string;
+  availability_status: 'AVAILABLE' | 'BUSY' | 'AWAY' | 'OFFLINE' | string;
+  effective_availability: 'AVAILABLE' | 'BUSY' | 'AWAY' | 'OFFLINE' | string;
+  product_assigned: boolean;
+  product_name: string;
+  in_this_meeting: boolean;
+  pending_in_this_meeting: boolean;
+  can_invite: boolean;
+  unavailable_reason: string | null;
+};
+
+export type MeetingInvitationItem = IncomingCallPayload & {
+  department?: string;
+  expertise?: string;
+  joined_at?: string | null;
+  left_at?: string | null;
+  responded_at?: string | null;
+  is_expired?: boolean;
+};
+
+export type EligibleSpecialistsResponse = {
+  meeting_id: string;
+  room_name: string;
+  product_name: string;
+  active_specialist_count: number;
+  pending_invitation_count: number;
+  max_specialists: number;
+  max_participants: number;
+  remaining_slots: number;
+  departments: string[];
+  specialists: EligibleSpecialist[];
+  invitations: MeetingInvitationItem[];
 };
 
 export type AcceptCallResult = {
@@ -347,6 +395,18 @@ export type Transcript = {
   started_at: string | null;
   ended_at: string | null;
   support_person: string;
+  participants?: {
+    support_person_id: string;
+    name: string;
+    department?: string | null;
+    expertise?: string | null;
+    joined_at?: string | null;
+    left_at?: string | null;
+    duration_seconds?: number | null;
+    invitation_status?: string;
+    invited_by?: string | null;
+    invitation_reason?: string | null;
+  }[];
   total_messages: number;
   messages: TranscriptMessage[];
 };
@@ -409,6 +469,74 @@ export function supportTranscript(meetingId: string): Promise<Transcript> {
 
 export function supportRoomStatus(roomName: string): Promise<MeetingStatus> {
   return api(`/api/support/meetings/room/${encodeURIComponent(roomName)}/status`);
+}
+
+export function eligibleSpecialists(
+  meetingId: string,
+  params?: { search?: string; department?: string; expertise?: string },
+): Promise<EligibleSpecialistsResponse> {
+  const q = new URLSearchParams();
+  if (params?.search?.trim()) q.set('search', params.search.trim());
+  if (params?.department?.trim()) q.set('department', params.department.trim());
+  if (params?.expertise?.trim()) q.set('expertise', params.expertise.trim());
+  const suffix = q.toString() ? `?${q}` : '';
+  return api(`/api/support/meetings/${encodeURIComponent(meetingId)}/eligible-specialists${suffix}`);
+}
+
+export function meetingSpecialists(meetingId: string): Promise<{
+  meeting_id: string;
+  room_name: string;
+  meeting_status: string;
+  active_specialist_count: number;
+  pending_invitation_count: number;
+  max_specialists: number;
+  max_participants: number;
+  remaining_slots: number;
+  invitations: MeetingInvitationItem[];
+}> {
+  return api(`/api/support/meetings/${encodeURIComponent(meetingId)}/specialists`);
+}
+
+export function inviteSpecialist(
+  meetingId: string,
+  support_person_id: string,
+  reason = '',
+): Promise<{
+  invitation_id: string;
+  session_id: string;
+  room_name: string;
+  target_user_id: string;
+  target_name: string;
+  invited_by_user_id: string;
+  invited_by_name: string;
+  invitation: IncomingCallPayload;
+}> {
+  return api(`/api/support/meetings/${encodeURIComponent(meetingId)}/invite-specialist`, {
+    method: 'POST',
+    body: JSON.stringify({ support_person_id, reason }),
+  });
+}
+
+export function cancelSpecialistInvitation(
+  meetingId: string,
+  invitationId: string,
+  reason = 'Invitation cancelled by support specialist',
+): Promise<{
+  already_cancelled: boolean;
+  invitation_id: string;
+  status: string;
+}> {
+  return api(
+    `/api/support/meetings/${encodeURIComponent(meetingId)}/invitations/${encodeURIComponent(invitationId)}/cancel`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+  );
+}
+
+export function leaveSupportMeetingByRoom(roomName: string): Promise<{ ok: boolean; status: string }> {
+  return api(`/api/support/meetings/room/${encodeURIComponent(roomName)}/leave`, { method: 'POST' });
 }
 
 export function adminLogin(email: string, password: string): Promise<{ token: string; user: Account }> {
@@ -541,6 +669,27 @@ export type FeedbackContext = {
   feedback: CustomerFeedbackSubmission;
 };
 
+export type SupportParticipantReportItem = {
+  support_person_id: string;
+  name: string;
+  role: string;
+  department?: string | null;
+  designation?: string | null;
+  expertise?: string | null;
+  joined_at?: string | null;
+  left_at?: string | null;
+  duration?: string;
+  duration_seconds?: number;
+  invitation_status?: string;
+  invitation_kind?: string;
+  invited_by?: string | null;
+  invitation_reason?: string | null;
+  contribution?: string;
+  question_resolved?: string;
+  message_count?: number;
+  conversation_refs?: number[];
+};
+
 export type StructuredMeetingReport = {
   meeting_overview: {
     meeting_id: string;
@@ -555,6 +704,7 @@ export type StructuredMeetingReport = {
     meeting_duration: string;
     duration_seconds: number;
     support_person_name: string | null;
+    support_persons?: SupportParticipantReportItem[];
     support_participated: boolean;
     report_generation_date: string;
     meeting_status: string;
@@ -598,6 +748,7 @@ export type StructuredMeetingReport = {
     question_resolved: string;
     conversation_refs: number[];
   } | null;
+  support_participants?: SupportParticipantReportItem[];
   unanswered_questions: {
     question: string;
     context: string;
@@ -639,6 +790,7 @@ export type MeetingReportListItem = {
   meeting_status: string;
   support_person_id: string | null;
   support_person_name: string | null;
+  support_participants?: SupportParticipantReportItem[];
   report_id: string | null;
   report_status: ReportStatus;
   pdf_status: 'PENDING' | 'COMPLETED' | 'FAILED' | string;
@@ -661,6 +813,7 @@ export type MeetingReportDetail = {
   customer_name: string;
   customer_email: string | null;
   support_person_name: string | null;
+  support_participants?: SupportParticipantReportItem[];
   started_at: string | null;
   ended_at: string | null;
   duration: string;

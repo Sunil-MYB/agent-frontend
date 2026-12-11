@@ -70,6 +70,18 @@ export default function TranscriptPage() {
                   {data.support_person} · {data.total_messages} messages
                   {data.started_at ? ` · ${new Date(data.started_at).toLocaleString()}` : ''}
                 </p>
+                {data.participants && data.participants.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {data.participants.map((p, idx) => (
+                      <span
+                        key={`${p.support_person_id}-${idx}`}
+                        className="rounded-full border border-white/10 bg-white/[.04] px-2.5 py-0.5 text-xs text-zinc-300"
+                      >
+                        {p.name}{p.department ? ` (${p.department})` : ''} · {p.invitation_status || 'ACCEPTED'}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <span className="rounded-full border border-white/10 bg-white/[.05] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-300">
                 {data.status}

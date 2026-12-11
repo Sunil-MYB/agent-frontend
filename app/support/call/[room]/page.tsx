@@ -58,6 +58,7 @@ function SupportCallPage() {
           try {
             const parsed = JSON.parse(raw) as StoredJoin;
             if (!parsed.session_id) parsed.session_id = st.sessionId;
+            if (!parsed.product_name && st.productName) parsed.product_name = st.productName;
             setJoin(parsed);
             setActiveRoom(room, st.sessionId);
             return;
@@ -71,7 +72,13 @@ function SupportCallPage() {
         const name = search.get('name') || account.full_name || 'Support';
         const res = await joinToken(room, 'teammate', name);
         if (cancelled) return;
-        setJoin({ room: res.room, token: res.token, url: res.url, session_id: st.sessionId });
+        setJoin({
+          room: res.room,
+          token: res.token,
+          url: res.url,
+          session_id: st.sessionId,
+          product_name: st.productName || '',
+        });
         setActiveRoom(room, st.sessionId);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Could not join call');
@@ -154,6 +161,7 @@ function SupportCallPage() {
       className="h-screen"
     >
       <SupportMeetingView
+        sessionId={join.session_id}
         productName={join.product_name}
         endedMeeting={matchingEnded}
         onLeave={(endedByRemote?: boolean) => {
