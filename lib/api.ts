@@ -47,6 +47,9 @@ export type Account = {
   account_status?: 'ACTIVE' | 'INACTIVE';
   specialty: string | null;
   availability_status: 'AVAILABLE' | 'BUSY' | 'AWAY' | 'OFFLINE';
+  effective_availability?: string;
+  in_active_call?: boolean;
+  calendar_blocking_live_calls?: boolean;
 };
 
 const TOKEN_KEY = 'mm-auth';
@@ -255,6 +258,9 @@ export function supportLogin(email: string, password: string): Promise<{ token: 
 
 export type SupportDashboard = {
   profile: Account & { initials: string };
+  effective_availability?: string;
+  in_active_call?: boolean;
+  calendar_blocking_live_calls?: boolean;
   total_assigned_products: number;
   todays_meetings: number;
   pending_requests: number;
@@ -280,6 +286,8 @@ export type HandoffRequest = {
   status: string;
   pinged_at: string | null;
   expires_at?: string | null;
+  left_at?: string | null;
+  meeting_status?: string | null;
 };
 
 export type IncomingCallPayload = {

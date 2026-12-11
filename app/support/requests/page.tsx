@@ -22,7 +22,12 @@ export default function SupportRequestsPage() {
     currentAccount().then(account => setName(account.full_name)).catch(() => undefined);
     load().catch(err => setError(err instanceof Error ? err.message : 'Could not load requests'));
     const timer = setInterval(() => { load().catch(() => undefined); }, 5000);
-    return () => clearInterval(timer);
+    const onRefresh = () => { load().catch(() => undefined); };
+    window.addEventListener('mm-support-refresh', onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('mm-support-refresh', onRefresh);
+    };
   }, []);
 
   async function answer(id: string, decision: 'accept' | 'decline') {
@@ -65,10 +70,15 @@ export default function SupportRequestsPage() {
                 <button onClick={() => answer(row.id, 'decline')} className="rounded-lg bg-red-600/80 px-3 py-1.5 text-sm font-medium text-white">Decline</button>
               </div>
             )}
-            {row.status === 'ACCEPTED' && (
+            {row.status === 'ACCEPTED' && !row.left_at && !['ENDED', 'COMPLETED', 'FAILED'].includes(row.meeting_status || '') && (
               <Link className="inline-block rounded-lg bg-violet-600 px-3 py-1.5 text-sm" href={`/support/call/${row.room_name}?name=${encodeURIComponent(name)}`}>
                 Open active meeting
               </Link>
+            )}
+            {row.status === 'ACCEPTED' && (row.left_at || ['ENDED', 'COMPLETED', 'FAILED'].includes(row.meeting_status || '')) && (
+              <p className="text-xs text-zinc-500">
+                {['ENDED', 'COMPLETED', 'FAILED'].includes(row.meeting_status || '') ? 'Meeting ended' : 'Joined and left call'}
+              </p>
             )}
           </article>
         ))}

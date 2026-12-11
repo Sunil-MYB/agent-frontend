@@ -271,8 +271,15 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       setConnected(false);
     });
 
+    const emitRefresh = () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('mm-support-refresh'));
+      }
+    };
+
     socket.on('call:incoming', (payload: IncomingCallPayload) => {
       showIncoming(payload);
+      emitRefresh();
     });
 
     socket.on('call:cancelled', (data: { invitation_id?: string; room_name?: string; reason?: string }) => {
@@ -280,10 +287,12 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       if (!current || current.invitation_id === data.invitation_id || current.room_name === data.room_name) {
         clearIncoming({ kind: 'warn', text: data.reason || 'The customer ended the meeting. Incoming call cancelled.' });
       }
+      emitRefresh();
     });
 
     socket.on('meeting:ended', (payload: MeetingStatus) => {
       handleMeetingEndedEvent(payload);
+      emitRefresh();
     });
 
     socket.on('call:timeout', (data: { invitation_id?: string }) => {
@@ -291,6 +300,7 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       if (!current || current.invitation_id === data.invitation_id) {
         clearIncoming({ kind: 'warn', text: 'Incoming call timed out and moved to the next available specialist.' });
       }
+      emitRefresh();
     });
 
     socket.on('call:declined', (data: { invitation_id?: string }) => {
@@ -298,6 +308,7 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       if (!current || current.invitation_id === data.invitation_id) {
         clearIncoming();
       }
+      emitRefresh();
     });
 
     socket.on('call:accepted', (data: {
@@ -308,6 +319,7 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       livekit_url: string;
     }) => {
       enterMeeting(data);
+      emitRefresh();
     });
 
     const hb = setInterval(() => {

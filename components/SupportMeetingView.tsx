@@ -10,11 +10,11 @@ import {
   useRoomContext,
   useTrackToggle,
   useTracks,
-  useTranscriptions,
 } from '@livekit/components-react';
 import { type LocalTrackPublication, type Participant, RoomEvent, Track } from 'livekit-client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MeetingStatus } from '@/lib/api';
+import { useSafeTranscriptions } from '@/lib/useSafeTranscriptions';
 import {
   Cam,
   CamOff,
@@ -276,6 +276,7 @@ export default function SupportMeetingView({
 
   async function leaveCall() {
     if (endedHandledRef.current || leaving) return;
+    endedHandledRef.current = true;
     setLeaving(true);
     // Disconnect only the support person; never ends the customer's LiveKit room.
     await stopAllLocalMedia();
@@ -504,7 +505,12 @@ export default function SupportMeetingView({
               </ul>
             </div>
 
-            <ConversationFeed participants={participants} />
+            <ConversationFeed
+              participants={participants}
+              intentionalEndRef={endedHandledRef}
+              onConfirmedEnded={() => handleRemoteMeetingEnded('The customer ended the meeting. Disconnecting…')}
+              onUnexpectedStreamError={err => setScreenError(err.message)}
+            />
             <AiInstructionForm sendEvent={sendEvent} />
           </aside>
         )}
@@ -615,8 +621,24 @@ function TileFrame({
   );
 }
 
-function ConversationFeed({ participants }: { participants: Participant[] }) {
-  const lines = useTranscriptions();
+function ConversationFeed({
+  participants,
+  intentionalEndRef,
+  onConfirmedEnded,
+  onUnexpectedStreamError,
+}: {
+  participants: Participant[];
+  intentionalEndRef: MutableRefObject<boolean>;
+  onConfirmedEnded: () => void;
+  onUnexpectedStreamError?: (error: Error) => void;
+}) {
+  const room = useRoomContext();
+  const lines = useSafeTranscriptions({
+    room,
+    intentionalEndRef,
+    onConfirmedEnded,
+    onUnexpectedStreamError,
+  });
   const end = useRef<HTMLDivElement>(null);
   const names = useMemo(
     () =>

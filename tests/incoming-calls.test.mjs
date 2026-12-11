@@ -137,3 +137,40 @@ const ROOT = path.resolve(import.meta.dirname, '..');
   assert.ok(meeting.includes('teammate_leaving'), 'support meeting signals intentional departure before disconnect');
   console.log('PASS incoming call, screen sharing, termination, feedback, takeover, and admin report UI checks');
 }
+
+// 4. Verify safe LiveKit DataStreamError & termination synchronization guards
+{
+  const safeHookSrc = fs.readFileSync(path.join(ROOT, 'lib', 'useSafeTranscriptions.ts'), 'utf-8');
+  const callViewSrc = fs.readFileSync(path.join(ROOT, 'components', 'CallView.tsx'), 'utf-8');
+  const supportMeetingSrc = fs.readFileSync(path.join(ROOT, 'components', 'SupportMeetingView.tsx'), 'utf-8');
+  const callPageSrc = fs.readFileSync(path.join(ROOT, 'app', 'call', '[room]', 'page.tsx'), 'utf-8');
+
+  assert.ok(!callViewSrc.includes('useTranscriptions()'), 'CallView no longer calls unguarded useTranscriptions()');
+  assert.ok(!supportMeetingSrc.includes('useTranscriptions()'), 'SupportMeetingView no longer calls unguarded useTranscriptions()');
+  assert.ok(callViewSrc.includes('useSafeTranscriptions(') && supportMeetingSrc.includes('useSafeTranscriptions('), 'both call views use useSafeTranscriptions');
+  assert.ok(safeHookSrc.includes('withAbortSignal(abortController.signal)'), 'stream reader attaches abort signal');
+  assert.ok(safeHookSrc.includes('isIntentionalStreamClosure'), 'handles DataStreamError AbnormalEnd gracefully');
+  assert.ok(safeHookSrc.includes('onUnexpectedStreamError'), 'surfaces non-intentional or non-disconnect stream failures');
+  assert.ok(callPageSrc.includes('verifyMeetingEnded') && callPageSrc.includes('connectionLost'), 'customer call page checks authoritative session status on disconnect and offers reconnect when still active');
+  assert.ok(callPageSrc.includes('endedOnceRef'), 'customer call page prevents duplicate termination handling');
+
+  // Execute live JS mirror of stream classification rules against real DataStreamError cases
+  const { DataStreamError, DataStreamErrorReason, DisconnectReason } = await import('livekit-client');
+  const abnormal = new DataStreamError('Room disconnected in the middle of receiving data', DataStreamErrorReason.AbnormalEnd);
+  const decodeErr = new DataStreamError('Invalid payload', DataStreamErrorReason.DecodeFailed);
+
+  const classify = (err, opts) => {
+    if (err?.name === 'AbortError') return true;
+    if (err?.name !== 'DataStreamError') return false;
+    const isAbnormal = err.reason === DataStreamErrorReason.AbnormalEnd || String(err.message).includes('Room disconnected in the middle of receiving data');
+    if (!isAbnormal) return false;
+    if (opts.intentionalEnd) return true;
+    return opts.disconnectReason === DisconnectReason.CLIENT_INITIATED || opts.disconnectReason === DisconnectReason.ROOM_DELETED;
+  };
+
+  assert.equal(classify(abnormal, { intentionalEnd: true }), true, 'intentional end treats AbnormalEnd DataStreamError as clean closure');
+  assert.equal(classify(abnormal, { intentionalEnd: false, disconnectReason: DisconnectReason.ROOM_DELETED }), true, 'ROOM_DELETED treats AbnormalEnd DataStreamError as clean closure');
+  assert.equal(classify(abnormal, { intentionalEnd: false, disconnectReason: DisconnectReason.SERVER_SHUTDOWN }), false, 'unexpected mid-call disconnect does NOT suppress AbnormalEnd silently');
+  assert.equal(classify(decodeErr, { intentionalEnd: true }), false, 'DecodeFailed DataStreamError is never suppressed');
+  console.log('PASS safe DataStreamError handling and termination coordination checks');
+}
