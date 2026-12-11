@@ -6,7 +6,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { CallView } from '@/components/CallView';
 import PostCallFeedback from '@/components/PostCallFeedback';
-import { Logo } from '@/components/icons';
+import { ArrowLeft, Logo } from '@/components/icons';
 import { type Join, joinToken, sessionStatus } from '@/lib/api';
 
 type PostCallInfo = {
@@ -117,7 +117,7 @@ function CallPage() {
             sessionId={postCall.session_id}
             guestToken={postCall.guest_token}
             productName={postCall.product_name}
-            onRestartDemo={() => router.push('/')}
+            onRestartDemo={() => router.push('/explore-products')}
           />
         </Screen>
       );
@@ -132,12 +132,21 @@ function CallPage() {
             : 'Hope the demo helped. Anyone from our team that you asked for will follow up with you.'}
         </p>
         {role === 'prospect' && (
-          <button
-            onClick={() => router.push('/')}
-            className="mt-7 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110"
-          >
-            Start another demo
-          </button>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={() => router.push('/')}
+              className="group inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-5 py-3 text-sm font-medium text-zinc-200 transition hover:bg-white/[.09]"
+            >
+              <ArrowLeft className="h-4 w-4 transition group-hover:-translate-x-0.5" />
+              Back to Home
+            </button>
+            <button
+              onClick={() => router.push('/explore-products')}
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110"
+            >
+              Start another demo
+            </button>
+          </div>
         )}
       </Screen>
     );
@@ -193,9 +202,9 @@ function CallPage() {
 
 function Screen({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex h-screen flex-col items-center justify-center overflow-hidden bg-[#07070d] px-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-x-hidden bg-[#07070d] px-6 py-6">
       <div className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[680px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[120px]" />
-      <div className="relative flex flex-col items-center">{children}</div>
+      <div className="relative flex w-full flex-col items-center">{children}</div>
     </div>
   );
 }

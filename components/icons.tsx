@@ -74,3 +74,39 @@ export const Logo = ({ className }: P) => (
     M
   </div>
 );
+export const Grid = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+);
+export const LinkIcon = ({ className }: P) => (
+  <svg {...base(className)}><path d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7" /></svg>
+);
+export const LinkPlus = ({ className }: P) => (
+  <svg {...base(className)}><path d="M9 15 15 9" /><path d="M11 6.5 12.5 5a4.2 4.2 0 0 1 6 6L17 12.5" /><path d="M13 17.5 11.5 19a4.2 4.2 0 0 1-6-6L7 11.5" /><path d="M19 17v4M17 19h4" /></svg>
+);
+export const Headset = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /></svg>
+);
+export const FileText = ({ className }: P) => (
+  <svg {...base(className)}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+);
+export const Globe = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z" /></svg>
+);
+export const CheckCircle = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="12" cy="12" r="9" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>
+);
+export const Plus = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const ArrowRight = ({ className }: P) => (
+  <svg {...base(className)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+);
+export const Search = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+);
+export const LogOut = ({ className }: P) => (
+  <svg {...base(className)}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></svg>
+);
+export const ArrowLeft = ({ className }: P) => (
+  <svg {...base(className)}><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+);

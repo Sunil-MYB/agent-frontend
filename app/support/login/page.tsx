@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { clearAuth, currentAccount, saveAuth, supportLogin } from '@/lib/api';
-import { Banner, fieldClass } from '@/components/AdminFrame';
+import { AuthShell, EmailField, PasswordField } from '@/components/AuthShell';
+import { Calendar, Phone, UserPlus } from '@/components/icons';
 
 export default function SupportLoginPage() {
   const router = useRouter();
@@ -40,17 +40,30 @@ export default function SupportLoginPage() {
   }
 
   return (
-    <main className="min-h-screen grid place-items-center px-6">
-      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-3">
-        <p className="text-xs uppercase tracking-widest text-violet-300">MetaMate</p>
-        <h1 className="text-2xl font-semibold">Support login</h1>
-        <p className="text-sm text-zinc-400">For people assigned to a product. This is not an admin login.</p>
-        <input className={fieldClass} type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" />
-        <input className={fieldClass} type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" />
-        <Banner kind="err" text={error} />
-        <button disabled={busy} className="w-full rounded-lg bg-violet-600 py-2 disabled:opacity-60">{busy ? 'Signing in…' : 'Log in'}</button>
-        <Link href="/" className="block text-sm text-zinc-500">Back to the demo</Link>
-      </form>
-    </main>
+    <AuthShell
+      badge="Support portal"
+      headline="Join live demos"
+      accent="right when you're needed."
+      intro="When a prospect asks for a human, MetaMate rings you and hands over the call with full context."
+      points={[
+        { icon: Phone, title: 'Live call requests', text: 'Accept a handoff and join the same call in one click.' },
+        { icon: UserPlus, title: 'Full context', text: 'See who the prospect is and what they asked before you join.' },
+        { icon: Calendar, title: 'Your meetings', text: 'Transcripts and history of every demo you joined.' },
+      ]}
+      title="Support sign in"
+      subtitle="For people assigned to a product. This is not the admin login."
+      error={error}
+      busy={busy}
+      submitLabel="Sign in"
+      onSubmit={onSubmit}
+      links={[
+        { href: '/', label: 'Back to the demo' },
+        { href: '/admin/login', label: 'Admin login' },
+        { href: '/team', label: 'Teammate login' },
+      ]}
+    >
+      <EmailField label="Work email" value={email} onChange={setEmail} autoFocus />
+      <PasswordField value={password} onChange={setPassword} />
+    </AuthShell>
   );
 }
