@@ -3,48 +3,103 @@
 import { LiveKitRoom } from '@livekit/components-react';
 import { DisconnectReason } from 'livekit-client';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSupportCall } from '@/components/SupportCallProvider';
 import SupportMeetingView from '@/components/SupportMeetingView';
 import { Logo } from '@/components/icons';
-import { authToken, currentAccount, joinToken } from '@/lib/api';
+import { authToken, currentAccount, joinToken, supportRoomStatus } from '@/lib/api';
 
 type StoredJoin = {
   room: string;
   token: string;
   url: string;
+  session_id?: string;
   product_name?: string;
 };
+
+function isEndedStatus(status?: string) {
+  return status === 'ENDED' || status === 'COMPLETED' || status === 'FAILED';
+}
 
 function SupportCallPage() {
   const { room } = useParams<{ room: string }>();
   const search = useSearchParams();
   const router = useRouter();
+  const { endedMeeting, clearEndedMeeting, setActiveRoom, showNotice } = useSupportCall();
   const [join, setJoin] = useState<StoredJoin | null>(null);
   const [error, setError] = useState('');
 
+  const exitToDashboard = useCallback((notice?: string) => {
+    sessionStorage.removeItem(`mm-support-call-${room}`);
+    setActiveRoom('');
+    clearEndedMeeting();
+    if (notice) showNotice({ kind: 'warn', text: notice });
+    router.push('/support/dashboard');
+  }, [clearEndedMeeting, room, router, setActiveRoom, showNotice]);
+
   useEffect(() => {
-    const raw = sessionStorage.getItem(`mm-support-call-${room}`);
-    if (raw) {
-      try {
-        setJoin(JSON.parse(raw));
-        return;
-      } catch {
-        sessionStorage.removeItem(`mm-support-call-${room}`);
-      }
-    }
     if (!authToken()) {
       router.replace('/support/login');
       return;
     }
-    currentAccount()
-      .then(async account => {
+
+    let cancelled = false;
+    async function init() {
+      try {
+        const st = await supportRoomStatus(room);
+        if (cancelled) return;
+        if (isEndedStatus(st.status)) {
+          sessionStorage.removeItem(`mm-support-call-${room}`);
+          setError('This meeting has already ended.');
+          return;
+        }
+        const raw = sessionStorage.getItem(`mm-support-call-${room}`);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as StoredJoin;
+            if (!parsed.session_id) parsed.session_id = st.sessionId;
+            setJoin(parsed);
+            setActiveRoom(room, st.sessionId);
+            return;
+          } catch {
+            sessionStorage.removeItem(`mm-support-call-${room}`);
+          }
+        }
+        const account = await currentAccount();
+        if (cancelled) return;
         if (account.role !== 'SUPPORT_PERSON') throw new Error('Support access required');
         const name = search.get('name') || account.full_name || 'Support';
         const res = await joinToken(room, 'teammate', name);
-        setJoin({ room: res.room, token: res.token, url: res.url });
-      })
-      .catch(err => setError(err instanceof Error ? err.message : 'Could not join call'));
-  }, [room, router, search]);
+        if (cancelled) return;
+        setJoin({ room: res.room, token: res.token, url: res.url, session_id: st.sessionId });
+        setActiveRoom(room, st.sessionId);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not join call');
+      }
+    }
+
+    init();
+    return () => {
+      cancelled = true;
+      setActiveRoom('');
+    };
+  }, [room, router, search, setActiveRoom]);
+
+  // Verify authoritative meeting status when network returns or window becomes visible.
+  useEffect(() => {
+    if (!join) return;
+    const checkStatus = () => {
+      supportRoomStatus(room)
+        .then(st => {
+          if (isEndedStatus(st.status)) {
+            exitToDashboard('The customer ended the meeting.');
+          }
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener('online', checkStatus);
+    return () => window.removeEventListener('online', checkStatus);
+  }, [exitToDashboard, join, room]);
 
   if (error) {
     return (
@@ -71,6 +126,10 @@ function SupportCallPage() {
     );
   }
 
+  const matchingEnded = endedMeeting && (endedMeeting.roomName === room || (join.session_id && endedMeeting.sessionId === join.session_id))
+    ? endedMeeting
+    : null;
+
   return (
     <LiveKitRoom
       serverUrl={join.url}
@@ -80,8 +139,15 @@ function SupportCallPage() {
       video
       onDisconnected={reason => {
         if (reason === DisconnectReason.CLIENT_INITIATED) {
-          sessionStorage.removeItem(`mm-support-call-${room}`);
-          router.push('/support/dashboard');
+          exitToDashboard();
+        } else if (reason === DisconnectReason.ROOM_DELETED) {
+          exitToDashboard('The customer ended the meeting.');
+        } else {
+          supportRoomStatus(room)
+            .then(st => {
+              if (isEndedStatus(st.status)) exitToDashboard('The customer ended the meeting.');
+            })
+            .catch(() => undefined);
         }
       }}
       data-lk-theme="default"
@@ -89,9 +155,9 @@ function SupportCallPage() {
     >
       <SupportMeetingView
         productName={join.product_name}
-        onLeave={() => {
-          sessionStorage.removeItem(`mm-support-call-${room}`);
-          router.push('/support/dashboard');
+        endedMeeting={matchingEnded}
+        onLeave={(endedByRemote?: boolean) => {
+          exitToDashboard(endedByRemote ? 'The customer ended the meeting.' : undefined);
         }}
       />
     </LiveKitRoom>

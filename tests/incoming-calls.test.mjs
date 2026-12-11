@@ -106,6 +106,34 @@ const ROOT = path.resolve(import.meta.dirname, '..');
   assert.ok(meeting.includes('Track.Source.Microphone'), 'meeting has mic control');
   assert.ok(meeting.includes('Track.Source.Camera'), 'meeting has camera control');
   assert.ok(meeting.includes('Track.Source.ScreenShare'), 'meeting has screen share control');
+  assert.ok(meeting.includes('setScreenShareEnabled'), 'meeting uses LiveKit setScreenShareEnabled');
+  assert.ok(meeting.includes('unpublishTrack'), 'meeting explicitly unpublishes screen share on leave');
+  assert.ok(meeting.includes('getDisplayMedia'), 'meeting checks browser getDisplayMedia support');
+  assert.ok(meeting.includes("addEventListener('ended'"), 'meeting detects browser-native stop sharing');
+  assert.ok(meeting.includes('Share screen') && meeting.includes('Stop sharing'), 'meeting toggles Share/Stop sharing');
   assert.ok(meeting.includes('Leave call'), 'meeting has leave call control');
-  console.log('PASS incoming call screen, provider events, and Teams meeting layout checks');
+  assert.ok(meeting.includes('meeting_ended'), 'meeting handles remote meeting_ended');
+
+  const callView = fs.readFileSync(path.join(ROOT, 'components', 'CallView.tsx'), 'utf-8');
+  assert.ok(callView.includes('endDemoSession'), 'customer End call triggers backend termination');
+  assert.ok(callView.includes('!s.participant.isAgent && s.publication?.track && !s.publication.isMuted'), 'customer stage switches cleanly back to agent screen when support stops sharing');
+
+  const supportCallPage = fs.readFileSync(path.join(ROOT, 'app', 'support', 'call', '[room]', 'page.tsx'), 'utf-8');
+  assert.ok(supportCallPage.includes('supportRoomStatus'), 'support call page checks authoritative room status');
+  assert.ok(supportCallPage.includes('DisconnectReason.ROOM_DELETED'), 'support call page handles room deletion');
+  assert.ok(provider.includes("'meeting:ended'"), 'provider listens for meeting:ended');
+
+  const reportsList = fs.readFileSync(path.join(ROOT, 'app', 'admin', 'reports', 'page.tsx'), 'utf-8');
+  const reportDetail = fs.readFileSync(path.join(ROOT, 'app', 'admin', 'reports', '[meetingId]', 'page.tsx'), 'utf-8');
+  assert.ok(reportsList.includes('downloadMeetingPdf') && reportsList.includes('retryMeetingReport'), 'admin reports list supports PDF download and report retry');
+  assert.ok(reportDetail.includes('A. Meeting Overview') && reportDetail.includes('K. Demonstration Screenshots'), 'admin report detail renders sections A-K');
+  assert.ok(reportDetail.includes('Customer did not submit feedback.'), 'admin report detail clearly distinguishes skipped feedback');
+  assert.ok(reportDetail.includes('Support Departure &amp; AI Takeover Timeline'), 'admin report detail displays support takeover timeline');
+
+  const postCallFb = fs.readFileSync(path.join(ROOT, 'components', 'PostCallFeedback.tsx'), 'utf-8');
+  assert.ok(postCallFb.includes('Overall experience') && postCallFb.includes('Submit Feedback') && postCallFb.includes('Skip feedback'), 'post-call feedback form has ratings, submit, and skip controls');
+  const customerCallPage = fs.readFileSync(path.join(ROOT, 'app', 'call', '[room]', 'page.tsx'), 'utf-8');
+  assert.ok(customerCallPage.includes('PostCallFeedback') && customerCallPage.includes('mm-postcall-'), 'customer call page persists post-call feedback across page reload');
+  assert.ok(meeting.includes('teammate_leaving'), 'support meeting signals intentional departure before disconnect');
+  console.log('PASS incoming call, screen sharing, termination, feedback, takeover, and admin report UI checks');
 }

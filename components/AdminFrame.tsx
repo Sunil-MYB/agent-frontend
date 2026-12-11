@@ -9,6 +9,7 @@ function navActive(path: string, href: string) {
   if (href === '/admin') return path === '/admin';
   if (href === '/admin/urls') return path.startsWith('/admin/urls') && path !== '/admin/urls/new';
   if (href === '/admin/support') return path.startsWith('/admin/support') && path !== '/admin/support/new';
+  if (href === '/admin/reports') return path.startsWith('/admin/reports');
   return path === href;
 }
 
@@ -18,6 +19,7 @@ const LINKS = [
   ['/admin/urls/new', 'Onboard URL'],
   ['/admin/support', 'Support persons'],
   ['/admin/support/new', 'Onboard support'],
+  ['/admin/reports', 'Meeting Reports'],
 ];
 
 export const fieldClass = 'w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 outline-none focus:border-violet-500';

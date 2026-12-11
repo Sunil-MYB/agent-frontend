@@ -12,8 +12,9 @@ import {
   useTracks,
   useTranscriptions,
 } from '@livekit/components-react';
-import { type Participant, Track } from 'livekit-client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type LocalTrackPublication, type Participant, RoomEvent, Track } from 'livekit-client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MeetingStatus } from '@/lib/api';
 import {
   Cam,
   CamOff,
@@ -42,10 +43,12 @@ function safeMeta(m?: string): Record<string, string> {
 
 export default function SupportMeetingView({
   productName,
+  endedMeeting,
   onLeave,
 }: {
   productName?: string;
-  onLeave: () => void;
+  endedMeeting?: MeetingStatus | null;
+  onLeave: (endedByRemote?: boolean) => void;
 }) {
   const room = useRoomContext();
   const participants = useParticipants();
@@ -53,6 +56,14 @@ export default function SupportMeetingView({
   const [agentMode, setAgentMode] = useState<'active' | 'standby'>('standby');
   const [showSidebar, setShowSidebar] = useState(true);
   const [notices, setNotices] = useState<{ id: number; text: string }[]>([]);
+  const [screenError, setScreenError] = useState('');
+  const [screenPending, setScreenPending] = useState(false);
+  const [isSharingScreen, setIsSharingScreen] = useState(false);
+  const [preferLocalScreen, setPreferLocalScreen] = useState(true);
+  const [terminationNotice, setTerminationNotice] = useState('');
+  const screenPendingRef = useRef(false);
+  const endedHandledRef = useRef(false);
+  const nativeEndCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setSecs(s => s + 1), 1000);
@@ -61,11 +72,52 @@ export default function SupportMeetingView({
 
   const duration = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 
+  const stopAllLocalMedia = useCallback(async () => {
+    nativeEndCleanupRef.current?.();
+    nativeEndCleanupRef.current = null;
+    try {
+      await room.localParticipant.setScreenShareEnabled(false);
+    } catch {}
+    try {
+      await room.localParticipant.setMicrophoneEnabled(false);
+    } catch {}
+    try {
+      await room.localParticipant.setCameraEnabled(false);
+    } catch {}
+    for (const pub of Array.from(room.localParticipant.trackPublications.values())) {
+      const track = pub.track;
+      if (!track) continue;
+      if (pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio) {
+        try {
+          await room.localParticipant.unpublishTrack(track, true);
+        } catch {}
+      }
+      try {
+        track.stop();
+        track.mediaStreamTrack?.stop();
+      } catch {}
+    }
+    setIsSharingScreen(false);
+  }, [room]);
+
+  const handleRemoteMeetingEnded = useCallback(async (reasonText?: string) => {
+    if (endedHandledRef.current) return;
+    endedHandledRef.current = true;
+    setTerminationNotice(reasonText || 'The customer ended the meeting. Disconnecting…');
+    await stopAllLocalMedia();
+    try {
+      await room.disconnect();
+    } catch {}
+    onLeave(true);
+  }, [onLeave, room, stopAllLocalMedia]);
+
   const { send } = useDataChannel(TOPIC, msg => {
     try {
       const data = JSON.parse(dec.decode(msg.payload));
       if (data.type === 'mode' && (data.mode === 'active' || data.mode === 'standby')) {
         setAgentMode(data.mode);
+      } else if (data.type === 'meeting_ended') {
+        handleRemoteMeetingEnded('The customer ended the meeting. Disconnecting…');
       } else if (data.type === 'notice' && data.text) {
         const id = Date.now() + Math.random();
         setNotices(prev => [...prev, { id, text: data.text }]);
@@ -76,6 +128,12 @@ export default function SupportMeetingView({
     }
   });
 
+  useEffect(() => {
+    if (endedMeeting && ['ENDED', 'COMPLETED', 'FAILED'].includes(endedMeeting.status)) {
+      handleRemoteMeetingEnded('The customer ended the meeting. Disconnecting…');
+    }
+  }, [endedMeeting, handleRemoteMeetingEnded]);
+
   const sendEvent = (payload: object) =>
     send(enc.encode(JSON.stringify(payload)), { reliable: true, topic: TOPIC });
 
@@ -84,7 +142,123 @@ export default function SupportMeetingView({
 
   const mic = useTrackToggle({ source: Track.Source.Microphone });
   const cam = useTrackToggle({ source: Track.Source.Camera });
-  const screenShare = useTrackToggle({ source: Track.Source.ScreenShare });
+
+  const attachNativeStopListener = useCallback(() => {
+    nativeEndCleanupRef.current?.();
+    nativeEndCleanupRef.current = null;
+    const pub = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+    const mediaTrack = pub?.track?.mediaStreamTrack;
+    const active = !!pub?.track && mediaTrack?.readyState !== 'ended';
+    setIsSharingScreen(active);
+    if (!mediaTrack) return;
+
+    const onEnded = () => {
+      if (screenPendingRef.current) return;
+      screenPendingRef.current = true;
+      setScreenPending(true);
+      room.localParticipant
+        .setScreenShareEnabled(false)
+        .catch(() => undefined)
+        .finally(() => {
+          setIsSharingScreen(false);
+          setScreenPending(false);
+          screenPendingRef.current = false;
+        });
+    };
+    mediaTrack.addEventListener('ended', onEnded, { once: true });
+    nativeEndCleanupRef.current = () => mediaTrack.removeEventListener('ended', onEnded);
+  }, [room]);
+
+  useEffect(() => {
+    attachNativeStopListener();
+    const syncTrack = (pub: LocalTrackPublication) => {
+      if (pub.source === Track.Source.ScreenShare) {
+        attachNativeStopListener();
+      }
+    };
+    const onUnpublished = (pub: LocalTrackPublication) => {
+      if (pub.source === Track.Source.ScreenShare) {
+        nativeEndCleanupRef.current?.();
+        nativeEndCleanupRef.current = null;
+        setIsSharingScreen(false);
+      }
+    };
+    room.on(RoomEvent.LocalTrackPublished, syncTrack);
+    room.on(RoomEvent.LocalTrackUnpublished, onUnpublished);
+    const stopOnPageExit = () => {
+      room.localParticipant.trackPublications.forEach(pub => {
+        try {
+          pub.track?.stop();
+          pub.track?.mediaStreamTrack?.stop();
+        } catch {}
+      });
+    };
+    window.addEventListener('pagehide', stopOnPageExit);
+    window.addEventListener('beforeunload', stopOnPageExit);
+    return () => {
+      room.off(RoomEvent.LocalTrackPublished, syncTrack);
+      room.off(RoomEvent.LocalTrackUnpublished, onUnpublished);
+      window.removeEventListener('pagehide', stopOnPageExit);
+      window.removeEventListener('beforeunload', stopOnPageExit);
+      nativeEndCleanupRef.current?.();
+      stopOnPageExit();
+    };
+  }, [attachNativeStopListener, room]);
+
+  async function toggleScreenShare() {
+    if (screenPendingRef.current || endedHandledRef.current) return;
+    setScreenError('');
+    const currentPub = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+    if (isSharingScreen || currentPub?.track) {
+      screenPendingRef.current = true;
+      setScreenPending(true);
+      try {
+        nativeEndCleanupRef.current?.();
+        nativeEndCleanupRef.current = null;
+        await room.localParticipant.setScreenShareEnabled(false);
+        room.localParticipant.trackPublications.forEach(pub => {
+          if (pub.source === Track.Source.ScreenShare) {
+            pub.track?.stop();
+            pub.track?.mediaStreamTrack?.stop();
+          }
+        });
+        setIsSharingScreen(false);
+      } catch (err) {
+        setScreenError(err instanceof Error ? err.message : 'Could not stop screen sharing.');
+      } finally {
+        screenPendingRef.current = false;
+        setScreenPending(false);
+      }
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      setScreenError('Screen sharing is not supported in this browser.');
+      return;
+    }
+
+    screenPendingRef.current = true;
+    setScreenPending(true);
+    try {
+      await room.localParticipant.setScreenShareEnabled(true, { audio: false });
+      setPreferLocalScreen(true);
+      attachNativeStopListener();
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : (err as { name?: string })?.name || '';
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || /denied|permission/i.test(msg)) {
+        setScreenError('Screen sharing permission was denied. Grant browser screen capture access to share your screen.');
+      } else if (name === 'AbortError' || /abort|cancel/i.test(msg)) {
+        setScreenError('Screen sharing selection was cancelled.');
+      } else {
+        setScreenError(msg || 'Could not start screen sharing.');
+      }
+      setIsSharingScreen(false);
+    } finally {
+      screenPendingRef.current = false;
+      setScreenPending(false);
+    }
+  }
 
   const aiParticipant = participants.find(p => p.isAgent);
   const localParticipant = participants.find(p => p.isLocal);
@@ -92,14 +266,26 @@ export default function SupportMeetingView({
     p => !p.isAgent && !p.isLocal && safeMeta(p.metadata).role !== 'teammate',
   );
 
-  const activeScreen =
-    screens.find(t => !t.participant.isLocal && t.publication?.track) ||
-    screens.find(t => t.publication?.track);
+  const localScreen = screens.find(t => t.participant.isLocal && t.publication?.track);
+  const remoteScreen = screens.find(t => !t.participant.isLocal && t.publication?.track);
+  const activeScreen = preferLocalScreen
+    ? (localScreen || remoteScreen)
+    : (remoteScreen || localScreen);
+
+  const [leaving, setLeaving] = useState(false);
 
   async function leaveCall() {
+    if (endedHandledRef.current || leaving) return;
+    setLeaving(true);
     // Disconnect only the support person; never ends the customer's LiveKit room.
-    await room.disconnect();
-    onLeave();
+    await stopAllLocalMedia();
+    try {
+      await sendEvent({ type: 'teammate_leaving' });
+    } catch {}
+    try {
+      await room.disconnect();
+    } catch {}
+    onLeave(false);
   }
 
   return (
@@ -117,6 +303,12 @@ export default function SupportMeetingView({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
+          {isSharingScreen && (
+            <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-200">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+              Sharing your screen
+            </span>
+          )}
           <span
             className={`rounded-full border px-3 py-1.5 font-medium ${
               agentMode === 'standby'
@@ -135,17 +327,45 @@ export default function SupportMeetingView({
         </div>
       </header>
 
+      {(terminationNotice || screenError) && (
+        <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-500/15 px-4 py-2.5 text-sm text-amber-100">
+          <span>{terminationNotice || screenError}</span>
+          {!terminationNotice && (
+            <button
+              type="button"
+              onClick={() => setScreenError('')}
+              className="rounded-lg border border-white/15 px-2.5 py-1 text-xs text-white/80 hover:bg-white/10"
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Main grid */}
       <div className="flex min-h-0 flex-1 gap-3 p-3">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           {/* Primary shared screen + participant spotlight */}
           <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_280px]">
             <section className="relative flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[.08] bg-black">
-              <div className="flex items-center gap-2 border-b border-white/[.06] bg-white/[.03] px-4 py-2 text-xs text-zinc-400">
-                <Monitor className="h-3.5 w-3.5" />
-                {activeScreen
-                  ? `${activeScreen.participant.isAgent ? 'MetaMate AI' : activeScreen.participant.name || 'Participant'}'s shared screen`
-                  : 'Shared product stage'}
+              <div className="flex items-center justify-between gap-2 border-b border-white/[.06] bg-white/[.03] px-4 py-2 text-xs text-zinc-400">
+                <div className="flex items-center gap-2">
+                  <Monitor className="h-3.5 w-3.5" />
+                  {activeScreen
+                    ? activeScreen.participant.isLocal
+                      ? 'Your shared screen (visible to customer)'
+                      : `${activeScreen.participant.isAgent ? 'MetaMate AI' : activeScreen.participant.name || 'Participant'}'s shared screen`
+                    : 'Shared product stage'}
+                </div>
+                {localScreen && remoteScreen && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferLocalScreen(v => !v)}
+                    className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 hover:bg-white/10"
+                  >
+                    {preferLocalScreen ? 'View MetaMate screen' : 'View your screen share'}
+                  </button>
+                )}
               </div>
               <div className="relative flex min-h-0 flex-1 items-center justify-center p-3">
                 {activeScreen ? (
@@ -212,14 +432,16 @@ export default function SupportMeetingView({
 
             <button
               type="button"
-              onClick={() => screenShare.toggle()}
-              disabled={screenShare.pending}
-              className={`flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition ${
-                screenShare.enabled ? 'bg-violet-600 text-white' : 'bg-white/10 text-white hover:bg-white/15'
+              onClick={toggleScreenShare}
+              disabled={screenPending}
+              className={`flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition disabled:opacity-50 ${
+                isSharingScreen
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : 'bg-white/10 text-white hover:bg-white/15'
               }`}
             >
               <Monitor className="h-4 w-4" />
-              {screenShare.enabled ? 'Stop sharing' : 'Share screen'}
+              {screenPending ? 'Updating…' : isSharingScreen ? 'Stop sharing' : 'Share screen'}
             </button>
 
             <button
@@ -249,10 +471,11 @@ export default function SupportMeetingView({
             <button
               type="button"
               onClick={leaveCall}
-              className="flex h-11 items-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-500"
+              disabled={leaving}
+              className="flex h-11 items-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
             >
               <PhoneOff className="h-4 w-4" />
-              Leave call
+              {leaving ? 'Leaving…' : 'Leave call'}
             </button>
           </div>
         </div>
