@@ -966,3 +966,337 @@ export async function skipSessionFeedback(
   if (!r.ok) throw new Error(await errorText(r));
   return r.json();
 }
+
+// ---------------- Demo Scheduling, Passwordless Access & Admin Scheduling ----------------
+
+export type BookingStatusType =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'CANCELLED'
+  | 'RESCHEDULED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'NO_SHOW'
+  | 'FAILED';
+
+export type EmailDeliveryStatusType = 'PENDING' | 'SENT' | 'FAILED';
+
+export type ServiceAvailabilityStatus = {
+  available: boolean;
+  reason: string;
+  active_sessions: number;
+  max_concurrent_demos: number;
+};
+
+export type SchedulingDateItem = {
+  date: string;
+  available: boolean;
+  slot_count: number;
+};
+
+export type SchedulingDatesResponse = {
+  timezone: string;
+  demo_duration_minutes: number;
+  min_advance_minutes: number;
+  max_advance_days: number;
+  working_days: number[];
+  holidays: string[];
+  dates: SchedulingDateItem[];
+};
+
+export type SchedulingSlotItem = {
+  start_at: string;
+  end_at: string;
+  local_start: string;
+  local_end: string;
+  label: string;
+  duration_minutes: number;
+  remaining_capacity: number;
+};
+
+export type SchedulingSlotsResponse = {
+  date: string;
+  timezone: string;
+  demo_duration_minutes: number;
+  buffer_minutes: number;
+  min_advance_minutes: number;
+  max_advance_days: number;
+  slots: SchedulingSlotItem[];
+};
+
+export type PublicBookingSummary = {
+  booking_ref: string;
+  customer_name: string;
+  company_name: string | null;
+  product_id: string | null;
+  product_name: string;
+  custom_product_url: string | null;
+  scheduled_start_at: string;
+  scheduled_end_at: string;
+  customer_timezone: string;
+  duration_minutes: number;
+  status: BookingStatusType;
+  email_status: EmailDeliveryStatusType;
+  created_at: string | null;
+};
+
+export type CreatedBookingResponse = PublicBookingSummary & {
+  access_token: string;
+  join_path: string;
+  reschedule_path: string;
+  cancel_path: string;
+};
+
+export type BookingAccessValidation = PublicBookingSummary & {
+  join_state: 'TOO_EARLY' | 'READY' | 'IN_PROGRESS' | 'CANCELLED' | 'COMPLETED' | 'EXPIRED';
+  can_join: boolean;
+  can_reschedule: boolean;
+  can_cancel: boolean;
+  seconds_until_join_window: number;
+  join_opens_at?: string;
+  early_join_minutes: number;
+  message: string;
+};
+
+export type ActivatedScheduledDemo = Join & {
+  product_name: string;
+  booking_ref: string;
+  already_active: boolean;
+};
+
+export type SchedulingConfigData = {
+  id: string;
+  working_days: number[];
+  work_start_time: string;
+  work_end_time: string;
+  timezone: string;
+  demo_duration_minutes: number;
+  buffer_minutes: number;
+  min_advance_minutes: number;
+  max_advance_days: number;
+  max_concurrent_demos: number;
+  early_join_minutes: number;
+  late_join_grace_minutes: number;
+  holidays: string[];
+  reminder_24h_enabled: boolean;
+  reminder_10m_enabled: boolean;
+  updated_at: string | null;
+};
+
+export type SchedulingBlockItem = {
+  id: string;
+  title: string;
+  block_date: string | null;
+  start_at: string | null;
+  end_at: string | null;
+  is_all_day: boolean;
+  created_at: string | null;
+};
+
+export type AdminBookingItem = PublicBookingSummary & {
+  id: string;
+  customer_email: string;
+  phone_number: string | null;
+  requirements: string | null;
+  email_error: string | null;
+  email_sent_at: string | null;
+  email_attempts: number;
+  reminder_24h_sent_at: string | null;
+  reminder_10m_sent_at: string | null;
+  reminder_last_error: string | null;
+  demo_session_id: string | null;
+  activated_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  reschedule_history: { from_start: string; to_start: string; at: string; by: string }[];
+  already_sent?: boolean;
+};
+
+export type AdminBookingOverview = {
+  total: number;
+  upcoming: number;
+  in_progress: number;
+  completed: number;
+  cancelled: number;
+  no_show: number;
+};
+
+export async function schedulingServiceStatus(): Promise<ServiceAvailabilityStatus> {
+  const r = await fetch(`${BACKEND}/api/scheduling/service-status`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function schedulingDates(timezone: string): Promise<SchedulingDatesResponse> {
+  const q = new URLSearchParams({ timezone });
+  const r = await fetch(`${BACKEND}/api/scheduling/dates?${q}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function schedulingSlots(date: string, timezone: string): Promise<SchedulingSlotsResponse> {
+  const q = new URLSearchParams({ date, timezone });
+  const r = await fetch(`${BACKEND}/api/scheduling/slots?${q}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function createDemoBooking(payload: {
+  customer_name: string;
+  customer_email: string;
+  customer_timezone: string;
+  scheduled_start_at: string;
+  product_id?: string | null;
+  custom_product_url?: string | null;
+  company_name?: string | null;
+  phone_number?: string | null;
+  requirements?: string | null;
+  idempotency_key?: string | null;
+}): Promise<CreatedBookingResponse> {
+  const r = await fetch(`${BACKEND}/api/scheduling/bookings`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) {
+    const err = new Error(await errorText(r)) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
+}
+
+export async function validateDemoAccessToken(token: string): Promise<BookingAccessValidation> {
+  const r = await fetch(`${BACKEND}/api/scheduling/access/${encodeURIComponent(token)}`, { cache: 'no-store' });
+  if (!r.ok) {
+    const err = new Error(await errorText(r)) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
+}
+
+export async function activateScheduledDemo(token: string): Promise<ActivatedScheduledDemo> {
+  const r = await fetch(`${BACKEND}/api/scheduling/access/${encodeURIComponent(token)}/activate`, {
+    method: 'POST',
+  });
+  if (!r.ok) {
+    const err = new Error(await errorText(r)) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
+}
+
+export async function rescheduleDemoByToken(
+  token: string,
+  payload: { new_start_at: string; new_timezone?: string },
+): Promise<CreatedBookingResponse> {
+  const r = await fetch(`${BACKEND}/api/scheduling/access/${encodeURIComponent(token)}/reschedule`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) {
+    const err = new Error(await errorText(r)) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
+}
+
+export async function cancelDemoByToken(token: string, reason = ''): Promise<PublicBookingSummary> {
+  const r = await fetch(`${BACKEND}/api/scheduling/access/${encodeURIComponent(token)}/cancel`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ reason }),
+  });
+  if (!r.ok) {
+    const err = new Error(await errorText(r)) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
+}
+
+export function adminSchedulingConfig(): Promise<SchedulingConfigData> {
+  return api('/api/admin/scheduling/config');
+}
+
+export function updateAdminSchedulingConfig(
+  payload: Partial<Omit<SchedulingConfigData, 'id' | 'updated_at'>>,
+): Promise<SchedulingConfigData> {
+  return api('/api/admin/scheduling/config', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminSchedulingBlocks(): Promise<{ blocks: SchedulingBlockItem[] }> {
+  return api('/api/admin/scheduling/blocks');
+}
+
+export function createAdminSchedulingBlock(payload: {
+  title: string;
+  block_date?: string | null;
+  start_at?: string | null;
+  end_at?: string | null;
+  is_all_day?: boolean;
+}): Promise<{ block: SchedulingBlockItem }> {
+  return api('/api/admin/scheduling/blocks', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminSchedulingBlock(blockId: string): Promise<{ deleted: boolean }> {
+  return api(`/api/admin/scheduling/blocks/${encodeURIComponent(blockId)}`, { method: 'DELETE' });
+}
+
+export function adminSchedulingBookings(params?: {
+  search?: string;
+  status?: string;
+  date?: string;
+}): Promise<{ overview: AdminBookingOverview; bookings: AdminBookingItem[] }> {
+  const q = new URLSearchParams();
+  if (params?.search?.trim()) q.set('search', params.search.trim());
+  if (params?.status?.trim()) q.set('status', params.status.trim());
+  if (params?.date?.trim()) q.set('date', params.date.trim());
+  const suffix = q.toString() ? `?${q}` : '';
+  return api(`/api/admin/scheduling/bookings${suffix}`);
+}
+
+export function adminSchedulingBookingDetail(bookingId: string): Promise<{ booking: AdminBookingItem }> {
+  return api(`/api/admin/scheduling/bookings/${encodeURIComponent(bookingId)}`);
+}
+
+export function adminCancelBooking(bookingId: string, reason = ''): Promise<{ booking: AdminBookingItem }> {
+  return api(`/api/admin/scheduling/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function adminRescheduleBooking(
+  bookingId: string,
+  payload: { new_start_at: string; new_timezone?: string },
+): Promise<{ booking: AdminBookingItem }> {
+  return api(`/api/admin/scheduling/bookings/${encodeURIComponent(bookingId)}/reschedule`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminUpdateBookingStatus(bookingId: string, status: string): Promise<{ booking: AdminBookingItem }> {
+  return api(`/api/admin/scheduling/bookings/${encodeURIComponent(bookingId)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function adminRetryBookingEmail(bookingId: string): Promise<{ booking: AdminBookingItem }> {
+  return api(`/api/admin/scheduling/bookings/${encodeURIComponent(bookingId)}/retry-email`, {
+    method: 'POST',
+  });
+}

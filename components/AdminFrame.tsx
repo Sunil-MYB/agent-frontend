@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ComponentType, ReactNode, useEffect, useState } from 'react';
 import { Account, clearAuth, currentAccount } from '@/lib/api';
-import { FileText, Grid, Headset, LinkIcon, LinkPlus, LogOut, Logo, UserPlus } from '@/components/icons';
+import { Calendar, FileText, Grid, Headset, LinkIcon, LinkPlus, LogOut, Logo, UserPlus } from '@/components/icons';
 
 /** Signed-in user kept across tab switches so the frame does not reload on every page. */
 const cachedUser: Record<FrameScope, Account | null> = { admin: null, team: null };
@@ -22,6 +22,7 @@ function navActive(path: string, href: string) {
   if (href === '/admin/urls') return path.startsWith('/admin/urls') && path !== '/admin/urls/new';
   if (href === '/admin/support') return path.startsWith('/admin/support') && path !== '/admin/support/new';
   if (href === '/admin/reports') return path.startsWith('/admin/reports');
+  if (href === '/admin/scheduling') return path.startsWith('/admin/scheduling');
   if (href === '/team/reports') return path.startsWith('/team/reports');
   return path === href;
 }
@@ -33,6 +34,7 @@ const LINKS: [string, string, ComponentType<{ className?: string }>][] = [
   ['/admin/support', 'Support persons', Headset],
   ['/admin/support/new', 'Onboard support', UserPlus],
   ['/admin/reports', 'Meeting Reports', FileText],
+  ['/admin/scheduling', 'Scheduling', Calendar],
 ];
 
 const TEAM_LINKS: [string, string, ComponentType<{ className?: string }>][] = [
