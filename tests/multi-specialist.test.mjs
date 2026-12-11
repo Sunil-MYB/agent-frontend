@@ -46,7 +46,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
   const callView = fs.readFileSync(path.join(ROOT, 'components', 'CallView.tsx'), 'utf-8');
   assert.ok(callView.includes('isMicrophoneEnabled') && callView.includes('isCameraEnabled'), 'customer CallView shows participant mic/camera statuses');
 
-  const adminReport = fs.readFileSync(path.join(ROOT, 'app', 'admin', 'reports', '[meetingId]', 'page.tsx'), 'utf-8');
+  const adminReport = fs.readFileSync(path.join(ROOT, 'components', 'reports', 'ReportDetail.tsx'), 'utf-8');
   assert.ok(adminReport.includes('Participating Support Specialists'), 'admin report renders all participating specialists');
   console.log('PASS CallView & Admin Report multi-specialist UI checks');
 }

@@ -6,14 +6,23 @@ import { type ComponentType, ReactNode, useEffect, useState } from 'react';
 import { Account, clearAuth, currentAccount } from '@/lib/api';
 import { FileText, Grid, Headset, LinkIcon, LinkPlus, LogOut, Logo, UserPlus } from '@/components/icons';
 
-/** Signed-in admin kept across tab switches so the frame does not reload on every page. */
-let cachedAdmin: Account | null = null;
+/** Signed-in user kept across tab switches so the frame does not reload on every page. */
+const cachedUser: Record<FrameScope, Account | null> = { admin: null, team: null };
+
+/** 'admin' is the admin portal; 'team' is the read-only teammate (developer) area. */
+export type FrameScope = 'admin' | 'team';
+
+const SCOPES: Record<FrameScope, { role: Account['role']; home: string; login: string; brand: string }> = {
+  admin: { role: 'ADMIN', home: '/admin', login: '/admin/login', brand: 'MetaMate admin' },
+  team: { role: 'TEAMMATE', home: '/team', login: '/team', brand: 'MetaMate team' },
+};
 
 function navActive(path: string, href: string) {
   if (href === '/admin') return path === '/admin';
   if (href === '/admin/urls') return path.startsWith('/admin/urls') && path !== '/admin/urls/new';
   if (href === '/admin/support') return path.startsWith('/admin/support') && path !== '/admin/support/new';
   if (href === '/admin/reports') return path.startsWith('/admin/reports');
+  if (href === '/team/reports') return path.startsWith('/team/reports');
   return path === href;
 }
 
@@ -24,6 +33,11 @@ const LINKS: [string, string, ComponentType<{ className?: string }>][] = [
   ['/admin/support', 'Support persons', Headset],
   ['/admin/support/new', 'Onboard support', UserPlus],
   ['/admin/reports', 'Meeting Reports', FileText],
+];
+
+const TEAM_LINKS: [string, string, ComponentType<{ className?: string }>][] = [
+  ['/team', 'Console', Grid],
+  ['/team/reports', 'Meeting Reports', FileText],
 ];
 
 export const fieldClass =
@@ -64,28 +78,32 @@ export default function AdminFrame({
   title,
   action,
   children,
+  scope = 'admin',
 }: {
   title: string;
   action?: ReactNode;
   children: ReactNode;
+  scope?: FrameScope;
 }) {
   const router = useRouter();
   const path = usePathname();
-  const [user, setUser] = useState<Account | null>(cachedAdmin);
+  const conf = SCOPES[scope];
+  const links = scope === 'team' ? TEAM_LINKS : LINKS;
+  const [user, setUser] = useState<Account | null>(cachedUser[scope]);
 
   useEffect(() => {
     currentAccount()
       .then(account => {
-        if (account.role !== 'ADMIN') throw new Error('not admin');
-        cachedAdmin = account;
+        if (account.role !== conf.role) throw new Error('wrong role');
+        cachedUser[scope] = account;
         setUser(account);
       })
       .catch(() => {
-        cachedAdmin = null;
+        cachedUser[scope] = null;
         clearAuth();
-        router.replace('/admin/login');
+        router.replace(conf.login);
       });
-  }, [router]);
+  }, [router, conf, scope]);
 
   if (!user) {
     return (
@@ -104,12 +122,12 @@ export default function AdminFrame({
       <div className="pointer-events-none fixed -bottom-48 right-0 h-[520px] w-[620px] rounded-full bg-violet-700/15 blur-[140px]" />
 
       <aside className="sticky top-0 z-10 flex h-screen w-60 shrink-0 flex-col border-r border-white/[.06] bg-[#0b0b13]/90 backdrop-blur-xl">
-        <Link href="/admin" className="flex items-center gap-3 px-5 py-5">
+        <Link href={conf.home} className="flex items-center gap-3 px-5 py-5">
           <Logo className="h-9 w-9 text-sm" />
-          <span className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-400">MetaMate admin</span>
+          <span className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-400">{conf.brand}</span>
         </Link>
         <nav className="flex-1 space-y-1 px-3">
-          {LINKS.map(([href, label, Icon]) => {
+          {links.map(([href, label, Icon]) => {
             const active = navActive(path, href);
             return (
               <Link
@@ -136,9 +154,9 @@ export default function AdminFrame({
             <p className="truncate text-sm font-medium text-zinc-100">{user.full_name}</p>
             <button
               onClick={() => {
-                cachedAdmin = null;
+                cachedUser[scope] = null;
                 clearAuth();
-                router.push('/admin/login');
+                router.push(conf.login);
               }}
               className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
             >

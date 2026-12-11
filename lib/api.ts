@@ -837,6 +837,14 @@ export type MeetingReportDetail = {
   transcript: ReportCommMessage[];
 };
 
+/** 'admin' uses the admin endpoints; 'team' uses the read-only teammate endpoints (contacts masked). */
+export type ReportScope = 'admin' | 'team';
+const reportBase = (scope: ReportScope) => (scope === 'team' ? '/api/team' : '/api/admin');
+
+export function teamReportFilters(): Promise<{ products: { id: string; name: string }[]; support_persons: { id: string; full_name: string }[] }> {
+  return api('/api/team/report-filters');
+}
+
 export function adminReports(params?: {
   search?: string;
   product?: string;
@@ -847,7 +855,7 @@ export function adminReports(params?: {
   date_to?: string;
   page?: number;
   limit?: number;
-}): Promise<{ data: MeetingReportListItem[]; total: number; page: number; limit: number; pages: number }> {
+}, scope: ReportScope = 'admin'): Promise<{ data: MeetingReportListItem[]; total: number; page: number; limit: number; pages: number }> {
   const q = new URLSearchParams();
   if (params?.search?.trim()) q.set('search', params.search.trim());
   if (params?.product?.trim()) q.set('product', params.product.trim());
@@ -859,14 +867,14 @@ export function adminReports(params?: {
   if (params?.page) q.set('page', String(params.page));
   if (params?.limit) q.set('limit', String(params.limit));
   const suffix = q.toString() ? `?${q}` : '';
-  return api(`/api/admin/reports${suffix}`);
+  return api(`${reportBase(scope)}/reports${suffix}`);
 }
 
-export function adminReportDetail(meetingId: string): Promise<MeetingReportDetail> {
-  return api(`/api/admin/meetings/${encodeURIComponent(meetingId)}/report`);
+export function adminReportDetail(meetingId: string, scope: ReportScope = 'admin'): Promise<MeetingReportDetail> {
+  return api(`${reportBase(scope)}/meetings/${encodeURIComponent(meetingId)}/report`);
 }
 
-export function adminMeetingTranscript(meetingId: string): Promise<{
+export function adminMeetingTranscript(meetingId: string, scope: ReportScope = 'admin'): Promise<{
   meeting_id: string;
   room_name: string;
   product_name: string;
@@ -877,7 +885,7 @@ export function adminMeetingTranscript(meetingId: string): Promise<{
   ended_at: string | null;
   messages: ReportCommMessage[];
 }> {
-  return api(`/api/admin/meetings/${encodeURIComponent(meetingId)}/transcript`);
+  return api(`${reportBase(scope)}/meetings/${encodeURIComponent(meetingId)}/transcript`);
 }
 
 export function retryMeetingReport(meetingId: string): Promise<MeetingReportDetail> {
@@ -897,8 +905,8 @@ export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
   return r.blob();
 }
 
-export async function downloadMeetingPdf(meetingId: string, preferredName?: string | null): Promise<void> {
-  const blob = await fetchAuthorizedBlob(`/api/admin/meetings/${encodeURIComponent(meetingId)}/report/pdf`);
+export async function downloadMeetingPdf(meetingId: string, preferredName?: string | null, scope: ReportScope = 'admin'): Promise<void> {
+  const blob = await fetchAuthorizedBlob(`${reportBase(scope)}/meetings/${encodeURIComponent(meetingId)}/report/pdf`);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
