@@ -1,5 +1,8 @@
 'use client';
 
+import { AuthShell, EmailField, PasswordField } from '@/components/AuthShell';
+import { Handback, LogOut, Logo, Phone, UserPlus, Users } from '@/components/icons';
+
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import {
@@ -21,6 +24,7 @@ export default function TeamPage() {
   const [user, setUser] = useState<Account | null>(null);
   const [pings, setPings] = useState<Ping[]>([]);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     setPings(await myEscalations());
@@ -29,6 +33,7 @@ export default function TeamPage() {
   async function onLogin(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setBusy(true);
     try {
       const res = await loginAccount(email, password);
       if (res.user.role !== 'TEAMMATE') throw new Error('Use a teammate account on this page');
@@ -37,6 +42,8 @@ export default function TeamPage() {
       setPings(await myEscalations());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -69,59 +76,167 @@ export default function TeamPage() {
 
   if (!user) {
     return (
-      <main className="min-h-screen grid place-items-center px-6">
-        <form onSubmit={onLogin} className="w-full max-w-sm space-y-3">
-          <h1 className="text-2xl font-semibold">Teammate</h1>
-          <p className="text-sm text-zinc-400">Set yourself available, then accept a live handoff.</p>
-          <input className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" />
-          <input className="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" />
-          {error && <p className="text-sm text-red-400">{error}</p>}
-          <button className="w-full rounded-lg bg-violet-600 py-2">Log in</button>
-          <Link href="/admin/login" className="block w-full rounded-lg border border-zinc-700 py-2 text-center text-sm">Admin Login</Link>
-          <Link href="/" className="block text-sm text-zinc-500">Back to the demo</Link>
-        </form>
-      </main>
+      <AuthShell
+        badge="Teammate"
+        headline="Be the human"
+        accent="behind the AI demo."
+        intro="Set yourself available. When a prospect needs a person, you get the handoff and join the call."
+        points={[
+          { icon: Users, title: 'Set your status', text: 'Available, Busy or Offline. Only available people get handoffs.' },
+          { icon: UserPlus, title: 'Accept handoffs', text: 'Accept or decline a live request, then join with one click.' },
+          { icon: Handback, title: 'Hand back anytime', text: 'Give the floor back to MetaMate when you are done.' },
+        ]}
+        title="Teammate sign in"
+        subtitle="Use the teammate account your admin created for you."
+        error={error}
+        busy={busy}
+        submitLabel="Sign in"
+        onSubmit={onLogin}
+        links={[
+          { href: '/', label: 'Back to the demo' },
+          { href: '/admin/login', label: 'Admin login' },
+          { href: '/support/login', label: 'Support login' },
+        ]}
+      >
+        <EmailField label="Work email" value={email} onChange={setEmail} autoFocus />
+        <PasswordField value={password} onChange={setPassword} />
+      </AuthShell>
     );
   }
 
+  const initials = user.full_name
+    .split(' ')
+    .slice(0, 2)
+    .map(part => part[0])
+    .join('')
+    .toUpperCase();
+  const dot: Record<string, string> = { AVAILABLE: 'bg-emerald-400', BUSY: 'bg-amber-400', OFFLINE: 'bg-zinc-500' };
+  const card = 'rounded-2xl border border-white/[.08] bg-white/[.03] backdrop-blur';
+
   return (
-    <main className="max-w-xl mx-auto px-6 py-10 space-y-8">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">{user.full_name}</h1>
-          <p className="text-sm text-zinc-400">{user.specialty}</p>
-        </div>
-        <button onClick={() => { clearAuth(); setUser(null); }} className="text-sm text-zinc-400">Log out</button>
-      </header>
-      <div className="flex gap-2">
-        {(['AVAILABLE', 'BUSY', 'OFFLINE'] as const).map(status => (
-          <button key={status} onClick={() => changeStatus(status)}
-            className={`rounded-lg px-3 py-2 text-sm border ${user.availability_status === status ? 'bg-violet-600 border-violet-600' : 'border-zinc-700'}`}>
-            {status}
+    <main className="relative min-h-screen bg-[#07070d] text-zinc-100">
+      <div className="pointer-events-none fixed inset-0 bg-[linear-gradient(rgba(255,255,255,.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
+      <div className="pointer-events-none fixed -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-violet-600/15 blur-[130px]" />
+
+      <header className="relative border-b border-white/[.06] bg-[#0b0b13]/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <Logo className="h-9 w-9 text-sm" />
+            <span className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-400">MetaMate teammate</span>
+          </div>
+          <button
+            onClick={() => { clearAuth(); setUser(null); }}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2 text-sm font-medium text-zinc-300 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
+          >
+            <LogOut className="h-4 w-4" />
+            Log out
           </button>
-        ))}
+        </div>
+      </header>
+
+      <div className="relative mx-auto max-w-4xl space-y-5 px-6 py-6">
+        {error && (
+          <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">{error}</p>
+        )}
+
+        <section className={`${card} flex flex-wrap items-center justify-between gap-5 p-5`}>
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="relative grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-lg font-semibold text-white shadow-lg shadow-violet-900/40">
+              {initials}
+              <span className={`absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-2 border-[#0d0d18] ${dot[user.availability_status] || 'bg-zinc-500'}`} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-semibold text-white">{user.full_name}</h1>
+              <p className="text-sm text-zinc-400">{user.specialty}</p>
+            </div>
+          </div>
+          <div className="inline-flex gap-1 rounded-xl border border-white/[.08] bg-black/20 p-1">
+            {(['AVAILABLE', 'BUSY', 'OFFLINE'] as const).map(status => {
+              const on = user.availability_status === status;
+              return (
+                <button
+                  key={status}
+                  onClick={() => changeStatus(status)}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                    on
+                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-900/40'
+                      : 'text-zinc-400 hover:bg-white/[.05] hover:text-zinc-100'
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${dot[status]}`} />
+                  {status}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+            <Phone className="h-4 w-4 text-violet-300" />
+            Handoffs
+          </h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {pings.map(ping => (
+              <article
+                key={ping.id}
+                className={`${card} space-y-3 p-5 ${ping.status === 'PINGED' ? 'border-amber-500/30' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-sm font-semibold text-white">
+                      {(ping.prospect_name || '?').slice(0, 1).toUpperCase()}
+                    </div>
+                    <p className="truncate font-medium text-zinc-100">{ping.prospect_name}</p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                      ping.status === 'PINGED'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                        : ping.status === 'ACCEPTED'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          : 'border-white/10 bg-white/[.05] text-zinc-400'
+                    }`}
+                  >
+                    {ping.status === 'PINGED' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />}
+                    {ping.status}
+                  </span>
+                </div>
+                <p className="rounded-xl border border-white/[.06] bg-white/[.02] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-200">
+                  {ping.trigger_reason}
+                </p>
+                {ping.status === 'PINGED' && (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => answer(ping.id, 'ACCEPTED')}
+                      className="inline-flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      onClick={() => answer(ping.id, 'DECLINED')}
+                      className="inline-flex flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/[.04] px-3 py-2.5 text-sm font-semibold text-zinc-200 transition hover:bg-white/[.08]"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                )}
+                {ping.status === 'ACCEPTED' && (
+                  <Link
+                    href={`/call/${ping.room_name}?role=teammate&name=${encodeURIComponent(user.full_name)}`}
+                    className="inline-flex w-full items-center justify-center rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-900/30 transition hover:bg-emerald-500"
+                  >
+                    Join the call
+                  </Link>
+                )}
+              </article>
+            ))}
+          </div>
+          {pings.length === 0 && (
+            <div className={`${card} px-6 py-12 text-center text-sm text-zinc-500`}>No handoffs yet. Stay AVAILABLE during a demo.</div>
+          )}
+        </section>
       </div>
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Handoffs</h2>
-        {pings.map(ping => (
-          <article key={ping.id} className="rounded-xl border border-zinc-800 p-4 space-y-2">
-            <p className="text-sm text-zinc-400">{ping.status} · {ping.prospect_name}</p>
-            <p>{ping.trigger_reason}</p>
-            {ping.status === 'PINGED' && (
-              <div className="flex gap-2">
-                <button onClick={() => answer(ping.id, 'ACCEPTED')} className="rounded-lg bg-violet-600 px-3 py-1 text-sm">Accept</button>
-                <button onClick={() => answer(ping.id, 'DECLINED')} className="rounded-lg border border-zinc-700 px-3 py-1 text-sm">Decline</button>
-              </div>
-            )}
-            {ping.status === 'ACCEPTED' && (
-              <Link href={`/call/${ping.room_name}?role=teammate&name=${encodeURIComponent(user.full_name)}`} className="text-sm text-violet-300">
-                Join the call
-              </Link>
-            )}
-          </article>
-        ))}
-        {pings.length === 0 && <p className="text-sm text-zinc-500">No handoffs yet. Stay AVAILABLE during a demo.</p>}
-      </section>
     </main>
   );
 }

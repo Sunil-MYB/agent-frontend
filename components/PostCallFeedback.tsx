@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import {
   type CustomerFeedbackSubmission,
@@ -7,24 +8,62 @@ import {
   skipSessionFeedback,
   submitSessionFeedback,
 } from '@/lib/api';
+import { ArrowLeft } from '@/components/icons';
+
+function DoneActions({ onRestartDemo }: { onRestartDemo: () => void }) {
+  return (
+    <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+      <Link
+        href="/"
+        className="group inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-5 py-3 text-sm font-medium text-zinc-200 transition hover:bg-white/[.09]"
+      >
+        <ArrowLeft className="h-4 w-4 transition group-hover:-translate-x-0.5" />
+        Back to Home
+      </Link>
+      <button
+        type="button"
+        onClick={onRestartDemo}
+        className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110"
+      >
+        Start another demo
+      </button>
+    </div>
+  );
+}
+
+const RATING_WORDS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 
 function StarSelector({
   label,
+  hint,
   value,
   onChange,
   disabled,
 }: {
   label: string;
+  hint?: string;
   value: number | null;
   onChange: (rating: number) => void;
   disabled?: boolean;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const shown = hover ?? value;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[.08] bg-white/[.03] px-4 py-3">
-      <span className="text-sm font-medium text-zinc-200">{label}</span>
-      <div className="flex items-center gap-1" role="radiogroup" aria-label={label}>
+    <div className="rounded-xl border border-white/[.08] bg-white/[.03] px-4 py-3 transition hover:border-white/[.14]">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium text-zinc-100">{label}</span>
+        <span className={`text-xs font-medium ${shown ? 'text-amber-300' : 'text-zinc-500'}`}>
+          {shown ? `${RATING_WORDS[shown]} · ${shown}/5` : hint || 'Tap to rate'}
+        </span>
+      </div>
+      <div
+        className="mt-1.5 flex items-center gap-1"
+        role="radiogroup"
+        aria-label={label}
+        onMouseLeave={() => setHover(null)}
+      >
         {[1, 2, 3, 4, 5].map(star => {
-          const active = value !== null && star <= value;
+          const active = shown !== null && star <= shown;
           return (
             <button
               key={star}
@@ -32,22 +71,23 @@ function StarSelector({
               disabled={disabled}
               aria-label={`${label}: ${star} out of 5`}
               aria-pressed={value === star}
+              onMouseEnter={() => setHover(star)}
               onClick={() => onChange(star)}
-              className={`rounded-lg px-2 py-1 text-lg transition hover:scale-110 disabled:opacity-50 ${
-                active ? 'text-amber-400' : 'text-zinc-600 hover:text-zinc-400'
+              className={`rounded-md px-1 text-2xl leading-none transition hover:scale-110 disabled:opacity-50 ${
+                active ? 'text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,.45)]' : 'text-zinc-700'
               }`}
             >
               ★
             </button>
           );
         })}
-        {value !== null && (
-          <span className="ml-1.5 text-xs font-medium text-zinc-400">{value}/5</span>
-        )}
       </div>
     </div>
   );
 }
+
+const inputCls =
+  'w-full resize-none rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 transition focus:border-violet-400 focus:bg-white/[.06] focus:outline-none focus:ring-4 focus:ring-violet-500/15';
 
 export default function PostCallFeedback({
   sessionId,
@@ -170,13 +210,7 @@ export default function PostCallFeedback({
         <p className="mt-2 text-sm text-zinc-400">
           Your review for {resolvedProduct || 'the MetaMate demo'} has been recorded in the session summary.
         </p>
-        <button
-          type="button"
-          onClick={onRestartDemo}
-          className="mt-7 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110"
-        >
-          Start another demo
-        </button>
+        <DoneActions onRestartDemo={onRestartDemo} />
       </div>
     );
   }
@@ -191,127 +225,114 @@ export default function PostCallFeedback({
         <p className="mt-2 text-sm text-zinc-400">
           Hope the {resolvedProduct || 'product'} demo helped. Anyone from our team that you asked for will follow up with you.
         </p>
-        <button
-          type="button"
-          onClick={onRestartDemo}
-          className="mt-7 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110"
-        >
-          Start another demo
-        </button>
+        <DoneActions onRestartDemo={onRestartDemo} />
       </div>
     );
   }
 
+  const busy = submitting || skipping;
+
   return (
     <form
       onSubmit={handleSubmit}
-      className="w-full max-w-xl space-y-4 rounded-2xl border border-white/10 bg-[#0d0d18]/95 p-6 shadow-2xl"
+      className="w-full max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d18]/95 shadow-2xl shadow-violet-950/30 backdrop-blur"
     >
-      <div className="text-center">
-        <p className="text-xs font-semibold uppercase tracking-widest text-violet-300">
-          Meeting ended
-        </p>
-        <h2 className="mt-1 text-xl font-semibold text-white">
-          How was your {resolvedProduct || 'MetaMate'} demo?
-        </h2>
-        <p className="mt-1 text-xs text-zinc-400">
-          Share quick feedback (all comments are optional) or skip.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[.07] px-6 py-4">
+        <div className="flex items-center gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg shadow-lg shadow-violet-900/40">
+            ✓
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-violet-300">Meeting ended</p>
+            <h2 className="text-lg font-semibold text-white">How was your {resolvedProduct || 'MetaMate'} demo?</h2>
+          </div>
+        </div>
+        <p className="text-xs text-zinc-400">Takes 30 seconds. Everything is optional.</p>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-400/30 bg-red-500/15 px-4 py-2.5 text-sm text-red-200">
+        <div className="mx-6 mt-4 rounded-xl border border-red-400/30 bg-red-500/15 px-4 py-2.5 text-sm text-red-200">
           {error}
         </div>
       )}
 
-      <div className="space-y-2.5">
-        <StarSelector
-          label="Overall experience"
-          value={overallRating}
-          onChange={setOverallRating}
-          disabled={submitting || skipping}
-        />
-        <StarSelector
-          label="Demo usefulness"
-          value={usefulnessRating}
-          onChange={setUsefulnessRating}
-          disabled={submitting || skipping}
-        />
-        <StarSelector
-          label="AI Agent experience"
-          value={aiRating}
-          onChange={setAiRating}
-          disabled={submitting || skipping}
-        />
-        {supportParticipated && (
-          <StarSelector
-            label={`Support Person experience${supportName ? ` (${supportName})` : ''}`}
-            value={supportRating}
-            onChange={setSupportRating}
-            disabled={submitting || skipping}
-          />
-        )}
+      <div className="grid gap-6 px-6 py-5 md:grid-cols-2">
+        <section>
+          <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">Rate your experience</h3>
+          <div className="space-y-2.5">
+            <StarSelector label="Overall experience" value={overallRating} onChange={setOverallRating} disabled={busy} />
+            <StarSelector label="Demo usefulness" value={usefulnessRating} onChange={setUsefulnessRating} disabled={busy} />
+            <StarSelector label="AI agent experience" value={aiRating} onChange={setAiRating} disabled={busy} />
+            {supportParticipated && (
+              <StarSelector
+                label={`Teammate experience${supportName ? ` (${supportName})` : ''}`}
+                value={supportRating}
+                onChange={setSupportRating}
+                disabled={busy}
+              />
+            )}
+          </div>
+        </section>
+
+        <section className="flex flex-col">
+          <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">Tell us more</h3>
+          <div className="flex flex-1 flex-col gap-3">
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-zinc-400">What did you like?</span>
+              <textarea
+                rows={2}
+                value={likedAboutDemo}
+                disabled={busy}
+                onChange={e => setLikedAboutDemo(e.target.value)}
+                placeholder="Share what worked well…"
+                className={inputCls}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-zinc-400">What could we improve?</span>
+              <textarea
+                rows={2}
+                value={improvementSuggestions}
+                disabled={busy}
+                onChange={e => setImprovementSuggestions(e.target.value)}
+                placeholder="Any gaps, unclear areas, or suggestions…"
+                className={inputCls}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-zinc-400">Anything else?</span>
+              <textarea
+                rows={2}
+                value={additionalComments}
+                disabled={busy}
+                onChange={e => setAdditionalComments(e.target.value)}
+                placeholder="Anything else you'd like the team to know…"
+                className={inputCls}
+              />
+            </label>
+          </div>
+        </section>
       </div>
 
-      <div className="space-y-3 pt-1">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-400">
-            What did you like about the demo? (Optional)
-          </label>
-          <textarea
-            rows={2}
-            value={likedAboutDemo}
-            disabled={submitting || skipping}
-            onChange={e => setLikedAboutDemo(e.target.value)}
-            placeholder="Share what worked well…"
-            className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-400 focus:outline-none"
-          />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[.07] bg-white/[.02] px-6 py-4">
+        <p className="text-xs text-zinc-500">Your feedback goes to the team in the session summary.</p>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSkip}
+            disabled={busy}
+            className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+          >
+            {skipping ? 'Skipping…' : 'Skip feedback'}
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110 disabled:opacity-50"
+          >
+            {submitting ? 'Submitting…' : 'Submit Feedback'}
+          </button>
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-400">
-            What could we improve? (Optional)
-          </label>
-          <textarea
-            rows={2}
-            value={improvementSuggestions}
-            disabled={submitting || skipping}
-            onChange={e => setImprovementSuggestions(e.target.value)}
-            placeholder="Any gaps, unclear areas, or suggestions…"
-            className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-400 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-400">
-            Additional comments (Optional)
-          </label>
-          <textarea
-            rows={2}
-            value={additionalComments}
-            disabled={submitting || skipping}
-            onChange={e => setAdditionalComments(e.target.value)}
-            placeholder="Anything else you'd like the team to know…"
-            className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-400 focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-        <button
-          type="button"
-          onClick={handleSkip}
-          disabled={submitting || skipping}
-          className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:bg-white/10 disabled:opacity-50"
-        >
-          {skipping ? 'Skipping…' : 'Skip feedback'}
-        </button>
-        <button
-          type="submit"
-          disabled={submitting || skipping}
-          className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110 disabled:opacity-50"
-        >
-          {submitting ? 'Submitting…' : 'Submit Feedback'}
-        </button>
       </div>
     </form>
   );

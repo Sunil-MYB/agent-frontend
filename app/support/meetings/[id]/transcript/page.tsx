@@ -3,7 +3,8 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import SupportFrame from '@/components/SupportFrame';
-import { Banner, fieldClass } from '@/components/AdminFrame';
+import { Banner, cardClass, fieldClass } from '@/components/AdminFrame';
+import { Search } from '@/components/icons';
 import { Transcript, supportTranscript } from '@/lib/api';
 
 const FILTERS = ['ALL', 'CUSTOMER', 'AI', 'SUPPORT_PERSON', 'SYSTEM'] as const;
@@ -51,42 +52,72 @@ export default function TranscriptPage() {
     setCopied(true);
   }
 
+  const btn =
+    'rounded-xl border border-white/10 bg-white/[.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/[.08]';
+
   return (
     <SupportFrame title="Transcript">
-      <Banner kind="err" text={error} />
-      {data && (
-        <div className="space-y-4">
-          <section className="rounded-xl border border-zinc-800 p-4 text-sm space-y-1">
-            <p>{data.product_name} · {data.customer_name}</p>
-            <p className="text-zinc-400">{data.support_person} · {data.total_messages} messages · {data.status}</p>
-            <p className="text-zinc-500">{data.started_at ? new Date(data.started_at).toLocaleString() : ''}</p>
-          </section>
-          <div className="flex flex-wrap gap-2">
-            <input className={fieldClass + ' max-w-xs'} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search transcript" />
-            <select className={fieldClass + ' max-w-[180px]'} value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
-              {FILTERS.map(item => <option key={item} value={item}>{item === 'ALL' ? 'All speakers' : item.replace('_', ' ')}</option>)}
-            </select>
-            <button onClick={copy} className="rounded-lg border border-zinc-700 px-3 text-sm">{copied ? 'Copied' : 'Copy'}</button>
-            <button onClick={download} className="rounded-lg border border-zinc-700 px-3 text-sm">Download</button>
-          </div>
-          {visible.length === 0 && <p className="text-sm text-zinc-500">No messages in this view.</p>}
-          <ol className="space-y-3">
-            {visible.map(message => (
-              <li key={message.id} className={`rounded-xl border p-3 ${tone(message.speaker_type)}`}>
-                <p className="text-xs text-zinc-400">{message.speaker_name}{message.created_at ? ` · ${new Date(message.created_at).toLocaleTimeString()}` : ''}</p>
-                <p className="mt-1 whitespace-pre-wrap">{message.content}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
+      <div className="space-y-4">
+        <Banner kind="err" text={error} />
+        {data && (
+          <>
+            <section className={`${cardClass} flex flex-wrap items-center justify-between gap-4 p-5`}>
+              <div>
+                <p className="text-lg font-semibold text-white">
+                  {data.product_name} <span className="text-zinc-500">·</span> {data.customer_name}
+                </p>
+                <p className="mt-0.5 text-sm text-zinc-400">
+                  {data.support_person} · {data.total_messages} messages
+                  {data.started_at ? ` · ${new Date(data.started_at).toLocaleString()}` : ''}
+                </p>
+              </div>
+              <span className="rounded-full border border-white/10 bg-white/[.05] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-300">
+                {data.status}
+              </span>
+            </section>
+
+            <div className="flex flex-wrap gap-2">
+              <label className="relative block w-full max-w-xs">
+                <span className="sr-only">Search transcript</span>
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input className={`${fieldClass} pl-10`} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search transcript" />
+              </label>
+              <select className={`${fieldClass} max-w-[180px]`} value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
+                {FILTERS.map(item => <option key={item} value={item}>{item === 'ALL' ? 'All speakers' : item.replace('_', ' ')}</option>)}
+              </select>
+              <button onClick={copy} className={btn}>{copied ? 'Copied' : 'Copy'}</button>
+              <button onClick={download} className={btn}>Download</button>
+            </div>
+
+            <section className={`${cardClass} p-5`}>
+              {visible.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">No messages in this view.</p>}
+              <ol className="space-y-3">
+                {visible.map(message => {
+                  const mine = message.speaker_type === 'CUSTOMER';
+                  return (
+                    <li key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`max-w-[78%] rounded-2xl border px-4 py-2.5 ${tone(message.speaker_type)}`}>
+                        <p className="text-[11px] font-medium text-zinc-400">
+                          {message.speaker_name}
+                          {message.created_at ? ` · ${new Date(message.created_at).toLocaleTimeString()}` : ''}
+                        </p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">{message.content}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </>
+        )}
+      </div>
     </SupportFrame>
   );
 }
 
 function tone(speaker: string) {
-  if (speaker === 'CUSTOMER') return 'border-zinc-700 bg-zinc-900';
-  if (speaker === 'AI') return 'border-violet-900 bg-violet-950/40';
-  if (speaker === 'SUPPORT_PERSON') return 'border-emerald-900 bg-emerald-950/30';
-  return 'border-zinc-800 text-zinc-400';
+  if (speaker === 'CUSTOMER') return 'border-white/10 bg-white/[.05]';
+  if (speaker === 'AI') return 'border-violet-500/25 bg-violet-500/10';
+  if (speaker === 'SUPPORT_PERSON') return 'border-emerald-500/25 bg-emerald-500/10';
+  return 'border-white/[.06] bg-transparent text-zinc-400';
 }
