@@ -1,7 +1,7 @@
 'use client';
 
 import { AuthShell, EmailField, PasswordField } from '@/components/AuthShell';
-import { Handback, LogOut, Logo, Phone, UserPlus, Users } from '@/components/icons';
+import { FileText, Handback, LogOut, Logo, Phone, UserPlus, Users } from '@/components/icons';
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
@@ -124,6 +124,14 @@ export default function TeamPage() {
             <Logo className="h-9 w-9 text-sm" />
             <span className="text-[11px] font-semibold uppercase tracking-[.18em] text-zinc-400">MetaMate teammate</span>
           </div>
+          <div className="flex items-center gap-2">
+          <Link
+            href="/team/reports"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110"
+          >
+            <FileText className="h-4 w-4" />
+            Meeting Reports
+          </Link>
           <button
             onClick={() => { clearAuth(); setUser(null); }}
             className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2 text-sm font-medium text-zinc-300 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
@@ -131,6 +139,7 @@ export default function TeamPage() {
             <LogOut className="h-4 w-4" />
             Log out
           </button>
+          </div>
         </div>
       </header>
 
