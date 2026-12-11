@@ -11,10 +11,11 @@ import {
   useTrackToggle,
   useTracks,
 } from '@livekit/components-react';
-import { type LocalTrackPublication, type Participant, RoomEvent, Track } from 'livekit-client';
+import { ConnectionQuality, type LocalTrackPublication, type Participant, RoomEvent, Track } from 'livekit-client';
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MeetingStatus } from '@/lib/api';
+import { leaveSupportMeetingByRoom, type MeetingStatus } from '@/lib/api';
 import { useSafeTranscriptions } from '@/lib/useSafeTranscriptions';
+import InviteSpecialistModal from './InviteSpecialistModal';
 import {
   Cam,
   CamOff,
@@ -26,6 +27,7 @@ import {
   PhoneOff,
   Send,
   Spark,
+  UserPlus,
   Users,
 } from './icons';
 
@@ -42,10 +44,12 @@ function safeMeta(m?: string): Record<string, string> {
 }
 
 export default function SupportMeetingView({
+  sessionId,
   productName,
   endedMeeting,
   onLeave,
 }: {
+  sessionId?: string;
   productName?: string;
   endedMeeting?: MeetingStatus | null;
   onLeave: (endedByRemote?: boolean) => void;
@@ -55,7 +59,9 @@ export default function SupportMeetingView({
   const [secs, setSecs] = useState(0);
   const [agentMode, setAgentMode] = useState<'active' | 'standby'>('standby');
   const [showSidebar, setShowSidebar] = useState(true);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [notices, setNotices] = useState<{ id: number; text: string }[]>([]);
+  const [extraTranscripts, setExtraTranscripts] = useState<{ id: string; speaker_name: string; text: string }[]>([]);
   const [screenError, setScreenError] = useState('');
   const [screenPending, setScreenPending] = useState(false);
   const [isSharingScreen, setIsSharingScreen] = useState(false);
@@ -64,6 +70,13 @@ export default function SupportMeetingView({
   const screenPendingRef = useRef(false);
   const endedHandledRef = useRef(false);
   const nativeEndCleanupRef = useRef<(() => void) | null>(null);
+
+  const addNotice = useCallback((text: string) => {
+    if (!text) return;
+    const id = Date.now() + Math.random();
+    setNotices(prev => [...prev, { id, text }]);
+    setTimeout(() => setNotices(prev => prev.filter(n => n.id !== id)), 8000);
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setSecs(s => s + 1), 1000);
@@ -119,14 +132,38 @@ export default function SupportMeetingView({
       } else if (data.type === 'meeting_ended') {
         handleRemoteMeetingEnded('The customer ended the meeting. Disconnecting…');
       } else if (data.type === 'notice' && data.text) {
-        const id = Date.now() + Math.random();
-        setNotices(prev => [...prev, { id, text: data.text }]);
-        setTimeout(() => setNotices(prev => prev.filter(n => n.id !== id)), 8000);
+        addNotice(data.text);
+      } else if (data.type === 'transcript_line' && data.text) {
+        setExtraTranscripts(prev => [
+          ...prev,
+          {
+            id: `dl-${Date.now()}-${Math.random()}`,
+            speaker_name: data.speaker_name || 'Participant',
+            text: data.text,
+          },
+        ]);
       }
     } catch {
       // ignore non-json
     }
   });
+
+  useEffect(() => {
+    const onSpecialistEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, unknown>>).detail || {};
+      if (detail.room_name && detail.room_name !== room.name) return;
+      if (detail.type === 'invite_updated') {
+        const who = String(detail.teammate_name || 'Specialist');
+        const st = String(detail.status || '');
+        if (st === 'DECLINED') addNotice(`${who} declined the specialist invitation.`);
+        else if (st === 'EXPIRED') addNotice(`Invitation to ${who} expired.`);
+        else if (st === 'ACCEPTED') addNotice(`${who} accepted and is joining the call.`);
+        else if (st === 'FAILED') addNotice(`${who} could not join the call.`);
+      }
+    };
+    window.addEventListener('mm-specialist-event', onSpecialistEvent);
+    return () => window.removeEventListener('mm-specialist-event', onSpecialistEvent);
+  }, [addNotice, room.name]);
 
   useEffect(() => {
     if (endedMeeting && ['ENDED', 'COMPLETED', 'FAILED'].includes(endedMeeting.status)) {
@@ -265,9 +302,15 @@ export default function SupportMeetingView({
   const customerParticipant = participants.find(
     p => !p.isAgent && !p.isLocal && safeMeta(p.metadata).role !== 'teammate',
   );
+  const otherSupportParticipants = participants.filter(
+    p => !p.isAgent && !p.isLocal && safeMeta(p.metadata).role === 'teammate',
+  );
 
   const localScreen = screens.find(t => t.participant.isLocal && t.publication?.track);
-  const remoteScreen = screens.find(t => !t.participant.isLocal && t.publication?.track);
+  const remoteSupportScreen = screens.find(
+    t => !t.participant.isLocal && !t.participant.isAgent && t.publication?.track && !t.publication.isMuted,
+  );
+  const remoteScreen = remoteSupportScreen || screens.find(t => !t.participant.isLocal && t.publication?.track);
   const activeScreen = preferLocalScreen
     ? (localScreen || remoteScreen)
     : (remoteScreen || localScreen);
@@ -283,6 +326,7 @@ export default function SupportMeetingView({
     try {
       await sendEvent({ type: 'teammate_leaving' });
     } catch {}
+    await leaveSupportMeetingByRoom(room.name).catch(() => undefined);
     try {
       await room.disconnect();
     } catch {}
@@ -380,8 +424,8 @@ export default function SupportMeetingView({
               </div>
             </section>
 
-            {/* Teams-style video strip: Customer, MetaMate AI, Support Person */}
-            <div className="grid grid-cols-3 gap-2.5 lg:grid-cols-1 lg:grid-rows-3">
+            {/* Teams-style video strip: Customer, MetaMate AI, Local Support, and additional specialists */}
+            <div className="grid auto-rows-fr grid-cols-2 gap-2.5 overflow-y-auto lg:grid-cols-1">
               <SpotlightTile
                 title={customerParticipant?.name || 'Customer'}
                 roleLabel="Customer"
@@ -397,11 +441,21 @@ export default function SupportMeetingView({
               />
               <SpotlightTile
                 title={`${localParticipant?.name || 'You'} (You)`}
-                roleLabel="Support Person"
+                roleLabel={safeMeta(localParticipant?.metadata).department || 'Support Person'}
                 participant={localParticipant}
                 cam={cams.find(t => t.participant.identity === localParticipant?.identity && t.publication?.track && !t.publication?.isMuted)}
                 tone="support"
               />
+              {otherSupportParticipants.map(sp => (
+                <SpotlightTile
+                  key={sp.identity}
+                  title={sp.name || 'Specialist'}
+                  roleLabel={safeMeta(sp.metadata).department || 'Specialist'}
+                  participant={sp}
+                  cam={cams.find(t => t.participant.identity === sp.identity && t.publication?.track && !t.publication?.isMuted)}
+                  tone="support"
+                />
+              ))}
             </div>
           </div>
 
@@ -443,6 +497,15 @@ export default function SupportMeetingView({
             >
               <Monitor className="h-4 w-4" />
               {screenPending ? 'Updating…' : isSharingScreen ? 'Stop sharing' : 'Share screen'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInviteOpen(true)}
+              className="flex h-11 items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-4 text-sm font-medium text-emerald-100 transition hover:bg-emerald-500/25"
+            >
+              <UserPlus className="h-4 w-4" />
+              Invite Another Specialist
             </button>
 
             <button
@@ -491,14 +554,48 @@ export default function SupportMeetingView({
               <ul className="space-y-1.5 text-sm">
                 {participants.map(p => {
                   const pMeta = safeMeta(p.metadata);
-                  const roleTag = p.isAgent ? 'AI Agent' : pMeta.role === 'teammate' ? 'Support' : 'Customer';
+                  const roleTag = p.isAgent
+                    ? 'AI Agent'
+                    : pMeta.role === 'teammate'
+                      ? (pMeta.department || 'Support')
+                      : 'Customer';
+                  const sharing = screens.some(
+                    t => t.participant.identity === p.identity && t.publication?.track && !t.publication.isMuted,
+                  );
+                  const connLost = p.connectionQuality === ConnectionQuality.Lost;
                   return (
-                    <li key={p.identity} className="flex items-center justify-between rounded-lg bg-white/[.04] px-2.5 py-1.5">
-                      <span className="truncate font-medium text-zinc-100">
-                        {p.isAgent ? 'MetaMate AI' : p.name || p.identity}
-                        {p.isLocal ? ' (You)' : ''}
-                      </span>
-                      <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] text-zinc-300">{roleTag}</span>
+                    <li key={p.identity} className="flex items-center justify-between gap-2 rounded-lg bg-white/[.04] px-2.5 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${connLost ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                            title={connLost ? 'Reconnecting' : 'Connected'}
+                          />
+                          <span className="truncate font-medium text-zinc-100">
+                            {p.isAgent ? 'MetaMate AI' : p.name || p.identity}
+                            {p.isLocal ? ' (You)' : ''}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-400">
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-zinc-300">{roleTag}</span>
+                          {sharing && (
+                            <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-200">Sharing</span>
+                          )}
+                          {connLost && (
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-200">Reconnecting</span>
+                          )}
+                        </div>
+                      </div>
+                      {!p.isAgent && (
+                        <div className="flex shrink-0 items-center gap-1.5 text-zinc-300">
+                          <span title={p.isMicrophoneEnabled ? 'Mic on' : 'Mic muted'}>
+                            {p.isMicrophoneEnabled ? <Mic className="h-3.5 w-3.5 text-emerald-300" /> : <MicOff className="h-3.5 w-3.5 text-red-300" />}
+                          </span>
+                          <span title={p.isCameraEnabled ? 'Camera on' : 'Camera off'}>
+                            {p.isCameraEnabled ? <Cam className="h-3.5 w-3.5 text-emerald-300" /> : <CamOff className="h-3.5 w-3.5 text-zinc-500" />}
+                          </span>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -507,6 +604,7 @@ export default function SupportMeetingView({
 
             <ConversationFeed
               participants={participants}
+              extraLines={extraTranscripts}
               intentionalEndRef={endedHandledRef}
               onConfirmedEnded={() => handleRemoteMeetingEnded('The customer ended the meeting. Disconnecting…')}
               onUnexpectedStreamError={err => setScreenError(err.message)}
@@ -525,6 +623,13 @@ export default function SupportMeetingView({
           ))}
         </div>
       )}
+
+      <InviteSpecialistModal
+        meetingId={sessionId || room.name}
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        onInvited={name => addNotice(`Invited ${name} to join this meeting.`)}
+      />
 
       <RoomAudioRenderer />
       <StartAudio
@@ -623,11 +728,13 @@ function TileFrame({
 
 function ConversationFeed({
   participants,
+  extraLines,
   intentionalEndRef,
   onConfirmedEnded,
   onUnexpectedStreamError,
 }: {
   participants: Participant[];
+  extraLines: { id: string; speaker_name: string; text: string }[];
   intentionalEndRef: MutableRefObject<boolean>;
   onConfirmedEnded: () => void;
   onUnexpectedStreamError?: (error: Error) => void;
@@ -649,18 +756,26 @@ function ConversationFeed({
   );
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [lines.length]);
+  }, [lines.length, extraLines.length]);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Live conversation</p>
-      {lines.length === 0 && <p className="text-xs text-zinc-500">Conversation transcript appears here.</p>}
+      {lines.length === 0 && extraLines.length === 0 && (
+        <p className="text-xs text-zinc-500">Conversation transcript appears here.</p>
+      )}
       <div className="space-y-2.5 text-sm">
         {lines.map(l => (
           <div key={l.streamInfo.id} className="rounded-xl bg-white/[.04] p-2.5">
             <p className="text-[11px] font-medium text-violet-300">
               {names[l.participantInfo.identity] || 'Participant'}
             </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">{l.text}</p>
+          </div>
+        ))}
+        {extraLines.map(l => (
+          <div key={l.id} className="rounded-xl bg-emerald-500/10 p-2.5">
+            <p className="text-[11px] font-medium text-emerald-300">{l.speaker_name}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">{l.text}</p>
           </div>
         ))}

@@ -56,13 +56,16 @@ export default function IncomingCallScreen({
     ? new Date(call.received_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : 'Just now';
 
+  const isSpecialistInvite = call.invitation_kind === 'SPECIALIST_INVITE';
   const statusText = connecting
     ? 'Connecting to live meeting…'
     : declining
       ? 'Declining invitation…'
       : ringMuted
         ? 'Incoming call · Ringtone muted'
-        : 'Incoming live handoff call · Ringing…';
+        : isSpecialistInvite
+          ? 'Specialist escalation invite · Ringing…'
+          : 'Incoming live handoff call · Ringing…';
 
   return (
     <div
@@ -106,9 +109,13 @@ export default function IncomingCallScreen({
             <Logo className="relative h-20 w-20 text-3xl" />
           </div>
 
-          <p className="mt-5 text-xs font-semibold uppercase tracking-widest text-violet-300">Incoming Call</p>
+          <p className="mt-5 text-xs font-semibold uppercase tracking-widest text-violet-300">
+            {isSpecialistInvite ? 'Specialist Assistance Invite' : 'Incoming Call'}
+          </p>
           <h2 className="mt-1 text-3xl font-bold tracking-tight text-white">
-            {call.caller_identity || 'MetaMate AI'}
+            {isSpecialistInvite && call.invited_by_name
+              ? `Invited by ${call.invited_by_name}`
+              : call.caller_identity || 'MetaMate AI'}
           </h2>
 
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-sm">
@@ -120,6 +127,11 @@ export default function IncomingCallScreen({
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-zinc-200">
                 <UserIcon className="h-3.5 w-3.5 text-zinc-400" />
                 Customer: {call.customer_name}
+              </span>
+            )}
+            {isSpecialistInvite && call.invited_by_name && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-emerald-100">
+                Invited by: {call.invited_by_name}
               </span>
             )}
           </div>

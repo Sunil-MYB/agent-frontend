@@ -342,7 +342,10 @@ export default function AdminReportDetailPage() {
             </section>
 
             {/* G. Support Person Communication & Takeover Timeline (only if involved) */}
-            {(report.support_person_communication || (report.meeting_timeline && report.meeting_timeline.length > 0)) && (
+            {(report.support_person_communication ||
+              (report.support_participants && report.support_participants.length > 0) ||
+              (detail?.support_participants && detail.support_participants.length > 0) ||
+              (report.meeting_timeline && report.meeting_timeline.length > 0)) && (
               <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
                 <h2 className="text-lg font-semibold text-white">
                   {report.support_person_communication ? 'G. Support Person Communication & AI Takeover' : 'G. Meeting Handoff Timeline'}
@@ -354,6 +357,39 @@ export default function AdminReportDetailPage() {
                     <p><strong>Explanation Provided:</strong> {report.support_person_communication.explanation_provided}</p>
                     <p><strong>Follow-up Clarifications:</strong> {report.support_person_communication.follow_up_clarifications}</p>
                     <p><strong>Question Resolved:</strong> {report.support_person_communication.question_resolved}</p>
+                  </div>
+                )}
+                {(report.support_participants || detail?.support_participants || []).length > 0 && (
+                  <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Participating Support Specialists
+                    </p>
+                    <div className="space-y-2.5">
+                      {(report.support_participants || detail?.support_participants || []).map((sp, idx) => (
+                        <div key={`${sp.support_person_id}-${idx}`} className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-3 text-sm">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="font-semibold text-white">{sp.name}</span>
+                              <span className="ml-2 text-xs text-zinc-400">
+                                {[sp.department || sp.role, sp.expertise].filter(Boolean).join(' · ')}
+                              </span>
+                            </div>
+                            <span className="rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs text-zinc-300">
+                              {sp.invitation_status || 'ACCEPTED'} · {sp.duration || '—'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-zinc-400">
+                            Invited by: {sp.invited_by || 'MetaMate AI'}
+                            {sp.invitation_reason ? ` · Reason: ${sp.invitation_reason}` : ''}
+                            {sp.joined_at ? ` · Joined: ${sp.joined_at.slice(0, 19).replace('T', ' ')}` : ''}
+                            {sp.left_at ? ` · Left: ${sp.left_at.slice(0, 19).replace('T', ' ')}` : ''}
+                          </p>
+                          {sp.contribution && (
+                            <p className="mt-1.5 text-zinc-200">{sp.contribution}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {(report.meeting_timeline || detail?.meeting_timeline || []).length > 0 && (

@@ -60,6 +60,15 @@ export default function TranscriptPage() {
             <p>{data.product_name} · {data.customer_name}</p>
             <p className="text-zinc-400">{data.support_person} · {data.total_messages} messages · {data.status}</p>
             <p className="text-zinc-500">{data.started_at ? new Date(data.started_at).toLocaleString() : ''}</p>
+            {data.participants && data.participants.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2 pt-1">
+                {data.participants.map((p, idx) => (
+                  <span key={`${p.support_person_id}-${idx}`} className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-xs text-zinc-300">
+                    {p.name}{p.department ? ` (${p.department})` : ''} · {p.invitation_status || 'ACCEPTED'}
+                  </span>
+                ))}
+              </div>
+            )}
           </section>
           <div className="flex flex-wrap gap-2">
             <input className={fieldClass + ' max-w-xs'} value={query} onChange={e => setQuery(e.target.value)} placeholder="Search transcript" />

@@ -277,6 +277,25 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       }
     };
 
+    const emitSpecialistEvent = (type: string, detail: Record<string, unknown>) => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mm-specialist-event', { detail: { type, ...detail } }));
+      }
+      emitRefresh();
+    };
+
+    socket.on('specialist:invited', (data: Record<string, unknown>) => {
+      emitSpecialistEvent('invited', data);
+    });
+
+    socket.on('specialist:invite_updated', (data: Record<string, unknown>) => {
+      emitSpecialistEvent('invite_updated', data);
+    });
+
+    socket.on('specialist:left', (data: Record<string, unknown>) => {
+      emitSpecialistEvent('left', data);
+    });
+
     socket.on('call:incoming', (payload: IncomingCallPayload) => {
       showIncoming(payload);
       emitRefresh();

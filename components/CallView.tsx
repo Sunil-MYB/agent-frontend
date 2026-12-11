@@ -11,7 +11,7 @@ import {
   useTrackToggle,
   useTracks,
 } from '@livekit/components-react';
-import { type Participant, Track } from 'livekit-client';
+import { ConnectionQuality, type Participant, Track } from 'livekit-client';
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endDemoSession } from '@/lib/api';
 import { isIntentionalStreamClosure, useSafeTranscriptions } from '@/lib/useSafeTranscriptions';
@@ -44,6 +44,7 @@ export function CallView({
   const [notices, setNotices] = useState<Notice[]>([]);
   const [action, setAction] = useState('');
   const [agentMode, setAgentMode] = useState<'active' | 'standby'>('active');
+  const [extraTranscripts, setExtraTranscripts] = useState<{ id: string; speaker_name: string; text: string; role: string }[]>([]);
   const localIntentionalEndRef = useRef(false);
   const intentionalEndRef = parentIntentionalEndRef || localIntentionalEndRef;
   const endedHandledRef = useRef(false);
@@ -99,6 +100,16 @@ export function CallView({
       setAgentMode(data.mode);
     } else if (data.type === 'notice') {
       pushNotice('MetaMate', data.text);
+    } else if (data.type === 'transcript_line' && data.text) {
+      setExtraTranscripts(prev => [
+        ...prev,
+        {
+          id: `dl-${Date.now()}-${Math.random()}`,
+          speaker_name: data.speaker_name || 'Support',
+          text: data.text,
+          role: data.role || 'SUPPORT_PERSON',
+        },
+      ]);
     } else if (data.type === 'meeting_ended') {
       finalizeEnded();
     }
@@ -129,6 +140,7 @@ export function CallView({
           <People participants={participants} />
           <Transcript
             participants={participants}
+            extraLines={extraTranscripts}
             intentionalEndRef={intentionalEndRef}
             verifyMeetingEnded={verifyMeetingEnded}
             onConfirmedEnded={finalizeEnded}
@@ -384,33 +396,54 @@ function ControlBar({
 
 function People({ participants }: { participants: Participant[] }) {
   const cams = useTracks([Track.Source.Camera], { onlySubscribed: false });
+  const screens = useTracks([Track.Source.ScreenShare], { onlySubscribed: false });
   const sorted = [...participants].sort((a, b) => Number(b.isAgent) - Number(a.isAgent));
   return (
     <div className="border-b border-white/[.06] p-3">
-      <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">In this call</p>
-      <div className="grid grid-cols-2 gap-2">
+      <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+        In this call ({participants.length})
+      </p>
+      <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto">
         {sorted.map(p => {
           const cam = cams.find(t => t.participant.identity === p.identity && t.publication?.track && !t.publication?.isMuted);
-          return <Tile key={p.identity} participant={p} cam={cam} />;
+          const sharing = screens.some(t => t.participant.identity === p.identity && t.publication?.track && !t.publication?.isMuted);
+          return <Tile key={p.identity} participant={p} cam={cam} sharing={sharing} />;
         })}
       </div>
     </div>
   );
 }
 
-function Tile({ participant, cam }: { participant: Participant; cam?: ReturnType<typeof useTracks>[number] }) {
+function Tile({
+  participant,
+  cam,
+  sharing,
+}: {
+  participant: Participant;
+  cam?: ReturnType<typeof useTracks>[number];
+  sharing?: boolean;
+}) {
   const speaking = useIsSpeaking(participant);
   const isAgent = participant.isAgent;
   const meta = safeMeta(participant.metadata);
   const name = isAgent ? 'MetaMate' : `${participant.name || participant.identity}${participant.isLocal ? ' (you)' : ''}`;
-  const tag = isAgent ? 'AI agent' : meta.role === 'teammate' ? 'Team' : 'Guest';
+  const tag = isAgent ? 'AI agent' : meta.role === 'teammate' ? (meta.department || 'Support') : 'Guest';
   const tagCls = isAgent ? 'bg-violet-500/20 text-violet-200' : meta.role === 'teammate' ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/10 text-zinc-300';
+  const connLost = participant.connectionQuality === ConnectionQuality.Lost;
   return (
     <div
       className={`relative aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-white/[.05] to-white/[.01] transition ${
         speaking ? 'ring-2 ring-violet-400/80' : 'ring-1 ring-white/[.06]'
       }`}
     >
+      {!isAgent && (
+        <div className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-zinc-200">
+          <span className={`h-1.5 w-1.5 rounded-full ${connLost ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+          {participant.isMicrophoneEnabled ? <Mic className="h-3 w-3 text-emerald-300" /> : <MicOff className="h-3 w-3 text-red-300" />}
+          {participant.isCameraEnabled ? <Cam className="h-3 w-3 text-emerald-300" /> : <CamOff className="h-3 w-3 text-zinc-400" />}
+          {sharing && <Monitor className="h-3 w-3 text-violet-300" />}
+        </div>
+      )}
       {cam ? (
         <VideoTrack trackRef={cam as any} className="h-full w-full object-cover" />
       ) : (
@@ -436,12 +469,14 @@ function Tile({ participant, cam }: { participant: Participant; cam?: ReturnType
 
 function Transcript({
   participants,
+  extraLines,
   intentionalEndRef,
   verifyMeetingEnded,
   onConfirmedEnded,
   onUnexpectedStreamError,
 }: {
   participants: Participant[];
+  extraLines: { id: string; speaker_name: string; text: string; role: string }[];
   intentionalEndRef: MutableRefObject<boolean>;
   verifyMeetingEnded?: () => Promise<boolean>;
   onConfirmedEnded: () => void;
@@ -468,12 +503,14 @@ function Transcript({
   );
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [lines.length]);
+  }, [lines.length, extraLines.length]);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
       <p className="mb-3 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Conversation</p>
-      {lines.length === 0 && <p className="px-1 text-sm text-zinc-600">Say hi or ask anything. The conversation shows up here.</p>}
+      {lines.length === 0 && extraLines.length === 0 && (
+        <p className="px-1 text-sm text-zinc-600">Say hi or ask anything. The conversation shows up here.</p>
+      )}
       <div className="space-y-3">
         {lines.map(l => {
           const who = info[l.participantInfo.identity] || { name: 'Guest', agent: false, local: false, team: false };
@@ -495,6 +532,30 @@ function Transcript({
                       : who.agent
                         ? 'rounded-tl-md bg-white/[.06] text-zinc-100'
                         : 'rounded-tl-md bg-emerald-500/10 text-emerald-50'
+                  }`}
+                >
+                  {l.text}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {extraLines.map(l => {
+          const isSupport = l.role === 'SUPPORT_PERSON';
+          return (
+            <div key={l.id} className="flex gap-2.5">
+              <div
+                className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white ${
+                  isSupport ? 'bg-emerald-600' : 'bg-zinc-700'
+                }`}
+              >
+                {l.speaker_name.slice(0, 1).toUpperCase()}
+              </div>
+              <div className="max-w-[80%]">
+                <p className="mb-0.5 text-[11px] text-zinc-500">{l.speaker_name}</p>
+                <div
+                  className={`inline-block rounded-2xl rounded-tl-md px-3 py-2 text-left text-[13.5px] leading-relaxed ${
+                    isSupport ? 'bg-emerald-500/10 text-emerald-50' : 'bg-white/[.06] text-zinc-100'
                   }`}
                 >
                   {l.text}
