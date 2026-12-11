@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { Logo, Monitor, Shield, Spark, UserIcon, UserPlus } from '@/components/icons';
-import { startDemo } from '@/lib/api';
+import { Calendar, Logo, Monitor, Shield, Spark, UserIcon, UserPlus } from '@/components/icons';
+import { schedulingServiceStatus, startDemo } from '@/lib/api';
 
 const FEATURES = [
   { icon: Monitor, title: 'Real product, live', text: 'MetaMate signs in and walks you through the actual app on a shared screen.' },
@@ -36,6 +36,8 @@ export default function Home() {
   const router = useRouter();
   const [form, setForm] = useState<Form>({ name: '', email: '', company: '', interest: '', product_url: '' });
   const [busy, setBusy] = useState(false);
+  const [serviceUnavailableMsg, setServiceUnavailableMsg] = useState('');
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [error, setError] = useState('');
 
   const urlState = useMemo(() => validateUrl(form.product_url), [form.product_url]);
@@ -61,9 +63,38 @@ export default function Home() {
     router.push('/explore-products');
   }
 
+  async function checkNowAvailability(): Promise<boolean> {
+    setCheckingAvailability(true);
+    setServiceUnavailableMsg('');
+    try {
+      const svc = await schedulingServiceStatus();
+      if (!svc.available) {
+        setServiceUnavailableMsg(
+          svc.reason || 'Live AI demo capacity is currently full. You can schedule a dedicated time slot instead.',
+        );
+        return false;
+      }
+      return true;
+    } catch {
+      return true;
+    } finally {
+      setCheckingAvailability(false);
+    }
+  }
+
+  async function onStartDemoNowClick() {
+    const ok = await checkNowAvailability();
+    if (!ok) return;
+    if (urlState === 'empty') {
+      onExploreProducts();
+    }
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || urlState !== 'valid') return;
+    const ok = await checkNowAvailability();
+    if (!ok) return;
     setBusy(true);
     setError('');
     try {
@@ -149,10 +180,42 @@ export default function Home() {
             onSubmit={onSubmit}
             className="rounded-3xl border border-white/[.08] bg-white/[.035] p-6 shadow-2xl shadow-black/50 backdrop-blur-xl [@media(max-height:720px)]:p-5"
           >
-            <h2 className="text-2xl font-semibold tracking-tight text-white">Start your demo</h2>
+            <h2 className="text-2xl font-semibold tracking-tight text-white">Start or schedule your demo</h2>
             <p className="mt-1 text-sm text-zinc-400">
-              Enter a product URL to start right away, or browse our available products.
+              Start an instant live AI demo now or schedule a demo slot with direct email access.
             </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={checkingAvailability || busy}
+                onClick={onStartDemoNowClick}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-2.5 text-xs font-semibold text-white shadow-md shadow-violet-900/30 transition hover:brightness-110 disabled:opacity-60"
+              >
+                <Spark className="h-3.5 w-3.5" />
+                {checkingAvailability ? 'Checking…' : 'Start Demo Now'}
+              </button>
+              <Link
+                href="/schedule"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-violet-400/35 bg-violet-500/15 px-3 py-2.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/25"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                Schedule a Demo
+              </Link>
+            </div>
+
+            {serviceUnavailableMsg && (
+              <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                <p>{serviceUnavailableMsg}</p>
+                <Link
+                  href="/schedule"
+                  className="mt-2 inline-flex items-center gap-1.5 font-semibold text-violet-200 underline hover:text-white"
+                >
+                  <Calendar className="h-3.5 w-3.5" />
+                  Schedule a Demo Instead
+                </Link>
+              </div>
+            )}
 
             <div className="mt-5 space-y-3 [@media(max-height:720px)]:mt-4">
               <Field label="Product URL">
@@ -229,17 +292,15 @@ export default function Home() {
               </button>
             )}
 
-            <div className="mt-4 flex items-center justify-between gap-2 text-xs text-zinc-500">
-              <span className="flex items-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+              <span className="flex items-center gap-2 text-zinc-500">
                 <UserIcon className="h-4 w-4 text-violet-300/80" />
                 Best on Chrome with a headset
               </span>
-              <div className="flex items-center gap-2">
-                <Link href="/admin/login" className="hover:text-zinc-300 underline">Admin</Link>
-                <span>·</span>
-                <Link href="/team" className="hover:text-zinc-300 underline">Teammate</Link>
-                <span>·</span>
-                <Link href="/support/login" className="hover:text-zinc-300 underline">Support</Link>
+              <div className="flex items-center gap-1.5">
+                <Link href="/admin/login" className="rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 font-medium text-zinc-200 transition hover:bg-white/[.09]">Admin Login</Link>
+                <Link href="/support/login" className="rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 font-medium text-zinc-200 transition hover:bg-white/[.09]">Support Login</Link>
+                <Link href="/team" className="rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 font-medium text-zinc-300 transition hover:bg-white/[.09]">Teammate</Link>
               </div>
             </div>
           </form>
