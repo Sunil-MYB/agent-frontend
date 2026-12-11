@@ -44,11 +44,16 @@ export default function SupportFrame({ title, children }: { title: string; child
       const status = (event as CustomEvent<Account['availability_status']>).detail;
       setUser(current => (current ? { ...current, availability_status: status } : current));
     };
+    const onRefresh = () => {
+      load();
+    };
     window.addEventListener('mm-support-availability', onChange);
+    window.addEventListener('mm-support-refresh', onRefresh);
     return () => {
       alive = false;
       clearInterval(timer);
       window.removeEventListener('mm-support-availability', onChange);
+      window.removeEventListener('mm-support-refresh', onRefresh);
     };
   }, [router]);
 
@@ -161,7 +166,12 @@ function SupportShell({
             <div className="text-sm">
               <p>{user.full_name}</p>
               <p className="text-zinc-500">
-                {user.department || 'Support'} · {user.availability_status}
+                {user.department || 'Support'} ·{' '}
+                {user.in_active_call
+                  ? 'BUSY (In call)'
+                  : user.effective_availability && user.effective_availability !== user.availability_status
+                    ? `${user.effective_availability} (${user.availability_status})`
+                    : user.availability_status}
               </p>
             </div>
             {installEvent && (
