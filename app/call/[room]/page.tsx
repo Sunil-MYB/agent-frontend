@@ -5,8 +5,15 @@ import { DisconnectReason } from 'livekit-client';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { CallView } from '@/components/CallView';
+import PostCallFeedback from '@/components/PostCallFeedback';
 import { Logo } from '@/components/icons';
-import { type Join, joinToken } from '@/lib/api';
+import { type Join, joinToken, sessionStatus } from '@/lib/api';
+
+type PostCallInfo = {
+  session_id: string;
+  guest_token: string;
+  product_name?: string | null;
+};
 
 function isReconnectNoise(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? '');
@@ -19,6 +26,7 @@ function CallPage() {
   const router = useRouter();
   const role = search.get('role') === 'teammate' ? 'teammate' : 'prospect';
   const [join, setJoin] = useState<Join | null>(null);
+  const [postCall, setPostCall] = useState<PostCallInfo | null>(null);
   const [preparingProduct, setPreparingProduct] = useState('');
   const [error, setError] = useState('');
   const [left, setLeft] = useState(false);
@@ -36,11 +44,54 @@ function CallPage() {
 
   useEffect(() => {
     const saved = role === 'prospect' ? sessionStorage.getItem(`mm-join-${room}`) : null;
+    const savedPost = role === 'prospect' ? sessionStorage.getItem(`mm-postcall-${room}`) : null;
+    if (savedPost) {
+      try {
+        setPostCall(JSON.parse(savedPost) as PostCallInfo);
+      } catch {
+        sessionStorage.removeItem(`mm-postcall-${room}`);
+      }
+    }
     if (saved) {
       const parsed = JSON.parse(saved) as Join;
       if (parsed.product_name) setPreparingProduct(parsed.product_name);
-      setJoin(parsed);
+      if (parsed.session_id && parsed.guest_token) {
+        const info: PostCallInfo = {
+          session_id: parsed.session_id,
+          guest_token: parsed.guest_token,
+          product_name: parsed.product_name,
+        };
+        sessionStorage.setItem(`mm-postcall-${room}`, JSON.stringify(info));
+        setPostCall(info);
+        sessionStatus(parsed.session_id, parsed.guest_token)
+          .then(st => {
+            if (st.status === 'ENDED' || st.status === 'COMPLETED' || st.status === 'FAILED') {
+              sessionStorage.removeItem(`mm-join-${room}`);
+              setLeft(true);
+              return;
+            }
+            setJoin(parsed);
+          })
+          .catch(() => setJoin(parsed));
+      } else {
+        setJoin(parsed);
+      }
       return;
+    }
+    if (savedPost) {
+      try {
+        const info = JSON.parse(savedPost) as PostCallInfo;
+        sessionStatus(info.session_id, info.guest_token)
+          .then(st => {
+            if (st.status === 'ENDED' || st.status === 'COMPLETED' || st.status === 'FAILED') {
+              setLeft(true);
+            }
+          })
+          .catch(() => undefined);
+        return;
+      } catch {
+        // fallback below
+      }
     }
     let name = search.get('name') || '';
     if (!name) name = window.prompt('Your name') || (role === 'teammate' ? 'Teammate' : 'Guest');
@@ -58,7 +109,19 @@ function CallPage() {
       </Screen>
     );
 
-  if (left)
+  if (left) {
+    if (role === 'prospect' && postCall?.session_id && postCall?.guest_token) {
+      return (
+        <Screen>
+          <PostCallFeedback
+            sessionId={postCall.session_id}
+            guestToken={postCall.guest_token}
+            productName={postCall.product_name}
+            onRestartDemo={() => router.push('/')}
+          />
+        </Screen>
+      );
+    }
     return (
       <Screen>
         <div className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-3xl">👋</div>
@@ -78,6 +141,7 @@ function CallPage() {
         )}
       </Screen>
     );
+  }
 
   if (!join)
     return (
@@ -106,12 +170,23 @@ function CallPage() {
         if (!isReconnectNoise(error)) setError(error.message);
       }}
       onDisconnected={reason => {
-        if (reason === DisconnectReason.CLIENT_INITIATED) setLeft(true);
+        if (reason === DisconnectReason.CLIENT_INITIATED || reason === DisconnectReason.ROOM_DELETED) {
+          if (role === 'prospect') sessionStorage.removeItem(`mm-join-${room}`);
+          setLeft(true);
+        }
       }}
       data-lk-theme="default"
       className="h-screen"
     >
-      <CallView role={role} />
+      <CallView
+        role={role}
+        sessionId={join.session_id || undefined}
+        guestToken={join.guest_token || undefined}
+        onMeetingEnded={() => {
+          if (role === 'prospect') sessionStorage.removeItem(`mm-join-${room}`);
+          setLeft(true);
+        }}
+      />
     </LiveKitRoom>
   );
 }

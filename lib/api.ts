@@ -1,11 +1,21 @@
 export const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
 
 export type Join = {
+  session_id?: string | null;
   room: string;
   token: string;
   url: string;
   guest_token?: string | null;
   product_name?: string | null;
+};
+
+export type MeetingStatus = {
+  sessionId: string;
+  roomName: string;
+  status: string;
+  endedBy?: string | null;
+  reason?: string | null;
+  endedAt?: string | null;
 };
 
 export type AvailableProduct = {
@@ -165,7 +175,33 @@ export async function startDemo(body: {
 export async function joinToken(room: string, role: string, name: string): Promise<Join> {
   const q = new URLSearchParams({ room, role, name });
   const r = await fetch(`${BACKEND}/api/token?${q}`);
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function endDemoSession(
+  sessionId: string,
+  guestToken: string,
+  reason = 'CUSTOMER_ENDED',
+): Promise<MeetingStatus & { ok: boolean; alreadyEnded?: boolean }> {
+  const r = await fetch(`${BACKEND}/api/session/${encodeURIComponent(sessionId)}/end`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-guest-token': guestToken,
+    },
+    body: JSON.stringify({ guest_token: guestToken, reason }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function sessionStatus(sessionId: string, guestToken: string): Promise<MeetingStatus> {
+  const q = new URLSearchParams({ guest_token: guestToken });
+  const r = await fetch(`${BACKEND}/api/session/${encodeURIComponent(sessionId)}/status?${q}`, {
+    headers: { 'x-guest-token': guestToken },
+  });
+  if (!r.ok) throw new Error(await errorText(r));
   return r.json();
 }
 
@@ -363,6 +399,10 @@ export function supportTranscript(meetingId: string): Promise<Transcript> {
   return api(`/api/support/meetings/${meetingId}/transcript`);
 }
 
+export function supportRoomStatus(roomName: string): Promise<MeetingStatus> {
+  return api(`/api/support/meetings/room/${encodeURIComponent(roomName)}/status`);
+}
+
 export function adminLogin(email: string, password: string): Promise<{ token: string; user: Account }> {
   return api('/api/auth/admin/login', { method: 'POST', body: JSON.stringify({ email, password }) });
 }
@@ -430,4 +470,330 @@ export function assignSupport(productId: string, support_person_ids: string[]): 
 
 export function removeSupport(productId: string, personId: string): Promise<ProductUrl> {
   return api(`/api/admin/products/${productId}/support-persons/${personId}`, { method: 'DELETE' });
+}
+
+export type ReportStatus = 'PENDING' | 'GENERATING' | 'COMPLETED' | 'FAILED';
+
+export type MeetingScreenshotItem = {
+  id: string;
+  session_id: string;
+  product_id: string;
+  page_title: string;
+  page_url: string;
+  feature_name: string | null;
+  description: string;
+  captured_at: string | null;
+  transcript_seq: number | null;
+  captured_by: 'AI_AGENT' | 'SUPPORT_PERSON' | string;
+  category: string;
+  file_size: number | null;
+  mime_type: string;
+  image_url: string;
+};
+
+export type ReportCommMessage = {
+  seq: number;
+  speaker_name: string;
+  speaker_role: 'CUSTOMER' | 'AI_AGENT' | 'SUPPORT_PERSON' | string;
+  text: string;
+  timestamp?: string | null;
+};
+
+export type MeetingTimelineEvent = {
+  event: string;
+  label: string;
+  timestamp: string | null;
+};
+
+export type CustomerFeedbackSubmission = {
+  id?: string;
+  meeting_id?: string;
+  status: 'SUBMITTED' | 'SKIPPED' | 'NOT_SUBMITTED' | string;
+  overall_rating: number | null;
+  demo_usefulness_rating: number | null;
+  ai_experience_rating: number | null;
+  support_experience_rating: number | null;
+  liked_about_demo: string | null;
+  improvement_suggestions: string | null;
+  additional_comments: string | null;
+  support_participated: boolean;
+  submitted_at: string | null;
+  skipped_at: string | null;
+};
+
+export type FeedbackContext = {
+  meeting_id: string;
+  room_name: string;
+  product_name: string;
+  customer_name: string;
+  meeting_status: string;
+  can_submit: boolean;
+  support_participated: boolean;
+  support_person_name: string | null;
+  feedback: CustomerFeedbackSubmission;
+};
+
+export type StructuredMeetingReport = {
+  meeting_overview: {
+    meeting_id: string;
+    room_name: string;
+    product_id: string;
+    product_name: string;
+    customer_name: string;
+    customer_email: string;
+    meeting_date: string;
+    meeting_start_time: string | null;
+    meeting_end_time: string | null;
+    meeting_duration: string;
+    duration_seconds: number;
+    support_person_name: string | null;
+    support_participated: boolean;
+    report_generation_date: string;
+    meeting_status: string;
+  };
+  executive_summary: {
+    why_customer_joined: string;
+    main_topics_discussed: string[];
+    product_features_demonstrated: string[];
+    important_customer_questions: string[];
+    main_explanations_provided: string[];
+    overall_outcome: string;
+    not_discussed: string[];
+  };
+  chronological_communication: ReportCommMessage[];
+  meeting_timeline?: MeetingTimelineEvent[];
+  customer_requirements: {
+    description: string;
+    related_feature: string;
+    stated_priority: string;
+    conversation_refs: number[];
+  }[];
+  product_features_demonstrated: {
+    feature_name: string;
+    what_was_demonstrated: string;
+    related_question: string;
+    screenshot_refs: string[];
+    conversation_refs: number[];
+  }[];
+  questions_and_answers: {
+    customer_question: string;
+    answer_provided: string;
+    answered_by: string;
+    resolution_status: string;
+    conversation_refs: number[];
+  }[];
+  support_person_communication: {
+    support_person_name: string;
+    reason_for_assistance: string;
+    explanation_provided: string;
+    follow_up_clarifications: string;
+    question_resolved: string;
+    conversation_refs: number[];
+  } | null;
+  unanswered_questions: {
+    question: string;
+    context: string;
+    reason_unresolved: string;
+    suggested_followup_action: string;
+    conversation_refs: number[];
+  }[];
+  customer_feedback: {
+    positive_feedback: string[];
+    concerns: string[];
+    objections: string[];
+    feature_requests: string[];
+    complaints: string[];
+    summary_note: string;
+  };
+  customer_feedback_submission?: CustomerFeedbackSubmission;
+  follow_up_actions: {
+    action_description: string;
+    related_item: string;
+    responsible_team: string;
+    priority: string;
+    status: string;
+    assigned_owner?: string | null;
+  }[];
+  demonstration_screenshots: MeetingScreenshotItem[];
+};
+
+export type MeetingReportListItem = {
+  meeting_id: string;
+  room_name: string;
+  product_id: string;
+  product_name: string;
+  customer_name: string;
+  customer_email: string | null;
+  meeting_date: string;
+  started_at: string | null;
+  ended_at: string | null;
+  duration: string;
+  meeting_status: string;
+  support_person_id: string | null;
+  support_person_name: string | null;
+  report_id: string | null;
+  report_status: ReportStatus;
+  pdf_status: 'PENDING' | 'COMPLETED' | 'FAILED' | string;
+  pdf_available: boolean;
+  pdf_file_name: string | null;
+  pdf_file_size: number | null;
+  generated_at: string | null;
+  error_message: string | null;
+  feedback_status?: 'SUBMITTED' | 'SKIPPED' | 'NOT_SUBMITTED' | string;
+  screenshot_count: number;
+  message_count: number;
+};
+
+export type MeetingReportDetail = {
+  id: string | null;
+  meeting_id: string;
+  room_name: string;
+  product_id: string;
+  product_name: string;
+  customer_name: string;
+  customer_email: string | null;
+  support_person_name: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  duration: string;
+  meeting_status: string;
+  status: ReportStatus;
+  pdf_status: 'PENDING' | 'COMPLETED' | 'FAILED' | string;
+  pdf_available: boolean;
+  pdf_file_name: string | null;
+  pdf_file_size: number | null;
+  pdf_generated_at: string | null;
+  generated_at: string | null;
+  summary: string | null;
+  report_data: StructuredMeetingReport | null;
+  error_message: string | null;
+  generation_attempts: number;
+  model_provider: string | null;
+  model_name: string | null;
+  customer_feedback?: CustomerFeedbackSubmission;
+  meeting_timeline?: MeetingTimelineEvent[];
+  screenshots: MeetingScreenshotItem[];
+  transcript: ReportCommMessage[];
+};
+
+export function adminReports(params?: {
+  search?: string;
+  product?: string;
+  customer?: string;
+  status?: string;
+  support_person?: string;
+  date_from?: string;
+  date_to?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ data: MeetingReportListItem[]; total: number; page: number; limit: number; pages: number }> {
+  const q = new URLSearchParams();
+  if (params?.search?.trim()) q.set('search', params.search.trim());
+  if (params?.product?.trim()) q.set('product', params.product.trim());
+  if (params?.customer?.trim()) q.set('customer', params.customer.trim());
+  if (params?.status?.trim()) q.set('status', params.status.trim());
+  if (params?.support_person?.trim()) q.set('support_person', params.support_person.trim());
+  if (params?.date_from?.trim()) q.set('date_from', params.date_from.trim());
+  if (params?.date_to?.trim()) q.set('date_to', params.date_to.trim());
+  if (params?.page) q.set('page', String(params.page));
+  if (params?.limit) q.set('limit', String(params.limit));
+  const suffix = q.toString() ? `?${q}` : '';
+  return api(`/api/admin/reports${suffix}`);
+}
+
+export function adminReportDetail(meetingId: string): Promise<MeetingReportDetail> {
+  return api(`/api/admin/meetings/${encodeURIComponent(meetingId)}/report`);
+}
+
+export function adminMeetingTranscript(meetingId: string): Promise<{
+  meeting_id: string;
+  room_name: string;
+  product_name: string;
+  customer_name: string;
+  support_person_name: string | null;
+  meeting_status: string;
+  started_at: string | null;
+  ended_at: string | null;
+  messages: ReportCommMessage[];
+}> {
+  return api(`/api/admin/meetings/${encodeURIComponent(meetingId)}/transcript`);
+}
+
+export function retryMeetingReport(meetingId: string): Promise<MeetingReportDetail> {
+  return api(`/api/admin/meetings/${encodeURIComponent(meetingId)}/report/retry`, { method: 'POST' });
+}
+
+export function retryMeetingPdf(meetingId: string): Promise<MeetingReportDetail> {
+  return api(`/api/admin/meetings/${encodeURIComponent(meetingId)}/report/pdf/retry`, { method: 'POST' });
+}
+
+export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
+  const token = authToken();
+  const r = await fetch(`${BACKEND}${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.blob();
+}
+
+export async function downloadMeetingPdf(meetingId: string, preferredName?: string | null): Promise<void> {
+  const blob = await fetchAuthorizedBlob(`/api/admin/meetings/${encodeURIComponent(meetingId)}/report/pdf`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = preferredName || `metamate-report-${meetingId}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function getSessionFeedback(sessionId: string, guestToken: string): Promise<FeedbackContext> {
+  const q = new URLSearchParams({ guest_token: guestToken });
+  const r = await fetch(`${BACKEND}/api/session/${encodeURIComponent(sessionId)}/feedback?${q}`, {
+    headers: { 'x-guest-token': guestToken },
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function submitSessionFeedback(
+  sessionId: string,
+  guestToken: string,
+  payload: {
+    overall_rating?: number | null;
+    demo_usefulness_rating?: number | null;
+    ai_experience_rating?: number | null;
+    support_experience_rating?: number | null;
+    liked_about_demo?: string | null;
+    improvement_suggestions?: string | null;
+    additional_comments?: string | null;
+  },
+): Promise<{ ok: boolean; already_submitted: boolean; feedback: CustomerFeedbackSubmission }> {
+  const r = await fetch(`${BACKEND}/api/session/${encodeURIComponent(sessionId)}/feedback`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-guest-token': guestToken,
+    },
+    body: JSON.stringify({ guest_token: guestToken, ...payload }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function skipSessionFeedback(
+  sessionId: string,
+  guestToken: string,
+): Promise<{ ok: boolean; already_recorded: boolean; feedback: CustomerFeedbackSubmission }> {
+  const r = await fetch(`${BACKEND}/api/session/${encodeURIComponent(sessionId)}/feedback/skip`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-guest-token': guestToken,
+    },
+    body: JSON.stringify({ guest_token: guestToken }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
 }

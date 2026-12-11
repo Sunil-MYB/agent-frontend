@@ -14,6 +14,7 @@ import {
 } from '@livekit/components-react';
 import { type Participant, Track } from 'livekit-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { endDemoSession } from '@/lib/api';
 import { Calendar, Cam, CamOff, Handback, Logo, Mic, MicOff, Monitor, PhoneOff, Send, Spark, UserPlus } from './icons';
 
 type Role = 'prospect' | 'teammate';
@@ -23,7 +24,17 @@ const TOPIC = 'metamate';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-export function CallView({ role }: { role: Role }) {
+export function CallView({
+  role,
+  sessionId,
+  guestToken,
+  onMeetingEnded,
+}: {
+  role: Role;
+  sessionId?: string;
+  guestToken?: string;
+  onMeetingEnded?: () => void;
+}) {
   const room = useRoomContext();
   const participants = useParticipants();
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -67,6 +78,9 @@ export function CallView({ role }: { role: Role }) {
       setAgentMode(data.mode);
     } else if (data.type === 'notice') {
       pushNotice('MetaMate', data.text);
+    } else if (data.type === 'meeting_ended') {
+      room.disconnect().catch(() => {});
+      onMeetingEnded?.();
     }
   });
 
@@ -79,7 +93,14 @@ export function CallView({ role }: { role: Role }) {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 pt-0 lg:grid-cols-[1fr_360px]">
         <div className="flex min-h-0 flex-col gap-3">
           <Stage action={action} agentMode={agentMode} />
-          <ControlBar role={role} agentMode={agentMode} sendEvent={sendEvent} />
+          <ControlBar
+            role={role}
+            agentMode={agentMode}
+            sendEvent={sendEvent}
+            sessionId={sessionId}
+            guestToken={guestToken}
+            onMeetingEnded={onMeetingEnded}
+          />
         </div>
         <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[.07] bg-white/[.02]">
           <People participants={participants} />
@@ -166,7 +187,20 @@ function Header({ agentPresent, agentMode, count, roomName }: { agentPresent: bo
 
 function Stage({ action, agentMode }: { action: string; agentMode: 'active' | 'standby' }) {
   const screens = useTracks([Track.Source.ScreenShare], { onlySubscribed: true });
-  const screen = screens[0];
+  const [preferAgentScreen, setPreferAgentScreen] = useState(false);
+  const supportScreen = screens.find(s => !s.participant.isAgent && s.publication?.track && !s.publication.isMuted);
+  const agentScreen = screens.find(s => s.participant.isAgent && s.publication?.track);
+  useEffect(() => {
+    if (!supportScreen && preferAgentScreen) {
+      setPreferAgentScreen(false);
+    }
+  }, [preferAgentScreen, supportScreen]);
+  const screen = preferAgentScreen ? (agentScreen || supportScreen || screens[0]) : (supportScreen || agentScreen || screens[0]);
+  const sharerLabel = screen
+    ? screen.participant.isAgent
+      ? "MetaMate's screen · live product"
+      : `${screen.participant.name || 'Support specialist'}'s shared screen`
+    : "MetaMate's screen · live product";
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/[.07] bg-black">
       <div className="flex items-center gap-2 border-b border-white/[.06] bg-white/[.03] px-4 py-2.5">
@@ -175,15 +209,35 @@ function Stage({ action, agentMode }: { action: string; agentMode: 'active' | 's
         <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
         <div className="ml-3 flex items-center gap-2 text-xs text-zinc-400">
           <Monitor className="h-3.5 w-3.5" />
-          MetaMate&apos;s screen · live product
+          <span>{sharerLabel}</span>
+          {supportScreen && screen?.participant.identity === supportScreen.participant.identity && (
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+              Screen sharing
+            </span>
+          )}
         </div>
-        {agentMode === 'standby' && (
-          <span className="ml-auto rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">MetaMate on standby</span>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          {supportScreen && agentScreen && (
+            <button
+              type="button"
+              onClick={() => setPreferAgentScreen(v => !v)}
+              className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 hover:bg-white/10"
+            >
+              {preferAgentScreen ? 'View support screen' : 'View product demo'}
+            </button>
+          )}
+          {agentMode === 'standby' && (
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">MetaMate on standby</span>
+          )}
+        </div>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-3">
         {screen ? (
-          <VideoTrack trackRef={screen} className="max-h-full max-w-full rounded-lg object-contain" />
+          <VideoTrack
+            key={screen.publication?.trackSid || screen.participant.identity}
+            trackRef={screen}
+            className="max-h-full max-w-full rounded-lg object-contain"
+          />
         ) : (
           <div className="flex flex-col items-center text-center">
             <div className="h-11 w-11 animate-spin rounded-full border-[3px] border-violet-500/30 border-t-violet-400" />
@@ -204,15 +258,51 @@ function Stage({ action, agentMode }: { action: string; agentMode: 'active' | 's
 
 /* ---------------- controls ---------------- */
 
-function ControlBar({ role, agentMode, sendEvent }: { role: Role; agentMode: 'active' | 'standby'; sendEvent: (p: object) => Promise<void> }) {
+function ControlBar({
+  role,
+  agentMode,
+  sendEvent,
+  sessionId,
+  guestToken,
+  onMeetingEnded,
+}: {
+  role: Role;
+  agentMode: 'active' | 'standby';
+  sendEvent: (p: object) => Promise<void>;
+  sessionId?: string;
+  guestToken?: string;
+  onMeetingEnded?: () => void;
+}) {
   const room = useRoomContext();
   const mic = useTrackToggle({ source: Track.Source.Microphone });
   const cam = useTrackToggle({ source: Track.Source.Camera });
   const [asked, setAsked] = useState(false);
+  const [ending, setEnding] = useState(false);
 
   const btn = 'flex h-12 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-medium transition disabled:opacity-50';
   const off = 'bg-red-500/15 text-red-300 hover:bg-red-500/25';
   const on = 'bg-white/[.06] text-zinc-100 hover:bg-white/[.1]';
+
+  async function handleEndCall() {
+    if (ending) return;
+    setEnding(true);
+    try {
+      room.localParticipant.trackPublications.forEach(pub => {
+        pub.track?.stop();
+      });
+    } catch {}
+    if (role === 'prospect' && sessionId && guestToken) {
+      try {
+        await endDemoSession(sessionId, guestToken, 'CUSTOMER_ENDED');
+      } catch {
+        // Disconnect cleanly even if the backend already terminated the session.
+      }
+    }
+    try {
+      await room.disconnect();
+    } catch {}
+    onMeetingEnded?.();
+  }
 
   return (
     <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-white/[.07] bg-white/[.02] p-2.5">
@@ -245,9 +335,9 @@ function ControlBar({ role, agentMode, sendEvent }: { role: Role; agentMode: 'ac
       )}
 
       <div className="mx-1 h-8 w-px bg-white/10" />
-      <button onClick={() => room.disconnect()} className={`${btn} bg-red-600 text-white hover:bg-red-500`}>
+      <button onClick={handleEndCall} disabled={ending} className={`${btn} bg-red-600 text-white hover:bg-red-500`}>
         <PhoneOff className="h-[18px] w-[18px]" />
-        End call
+        {ending ? 'Ending…' : 'End call'}
       </button>
     </div>
   );

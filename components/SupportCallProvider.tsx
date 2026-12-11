@@ -11,6 +11,7 @@ import {
   BACKEND,
   declineHandoff,
   type IncomingCallPayload,
+  type MeetingStatus,
   supportCallDetail,
 } from '@/lib/api';
 import { pushSupported, requestAndRegisterPush, syncExistingPushSubscription } from '@/lib/push';
@@ -24,6 +25,10 @@ type CallContextValue = {
   enablePushAndAudio: () => Promise<void>;
   banner: { kind: 'info' | 'warn'; text: string } | null;
   dismissBanner: () => void;
+  showNotice: (notice: { kind: 'info' | 'warn'; text: string }) => void;
+  endedMeeting: MeetingStatus | null;
+  clearEndedMeeting: () => void;
+  setActiveRoom: (roomName: string, sessionId?: string) => void;
 };
 
 const SupportCallContext = createContext<CallContextValue>({
@@ -34,6 +39,10 @@ const SupportCallContext = createContext<CallContextValue>({
   enablePushAndAudio: async () => undefined,
   banner: null,
   dismissBanner: () => undefined,
+  showNotice: () => undefined,
+  endedMeeting: null,
+  clearEndedMeeting: () => undefined,
+  setActiveRoom: () => undefined,
 });
 
 export function useSupportCall() {
@@ -46,6 +55,8 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
   const socketRef = useRef<Socket | null>(null);
   const activeCallRef = useRef<IncomingCallPayload | null>(null);
   const navigatedRoomRef = useRef<string>('');
+  const activeRoomRef = useRef<{ roomName: string; sessionId?: string } | null>(null);
+  const lastEndedKeyRef = useRef<string>('');
 
   const [connected, setConnected] = useState(false);
   const [activeCall, setActiveCallState] = useState<IncomingCallPayload | null>(null);
@@ -57,10 +68,19 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
   const [ringtoneEnabled, setRingtoneEnabled] = useState(true);
   const [pushState, setPushState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('default');
   const [banner, setBanner] = useState<{ kind: 'info' | 'warn'; text: string } | null>(null);
+  const [endedMeeting, setEndedMeeting] = useState<MeetingStatus | null>(null);
 
   const setIncomingCall = useCallback((next: IncomingCallPayload | null) => {
     activeCallRef.current = next;
     setActiveCallState(next);
+  }, []);
+
+  const showNotice = useCallback((notice: { kind: 'info' | 'warn'; text: string }) => {
+    setBanner(notice);
+  }, []);
+
+  const clearEndedMeeting = useCallback(() => {
+    setEndedMeeting(null);
   }, []);
 
   const showIncoming = useCallback((payload: IncomingCallPayload) => {
@@ -90,20 +110,69 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
     room_name: string;
     token: string;
     livekit_url: string;
+    session_id?: string;
     product_name?: string;
   }) => {
     if (!data.room_name || !data.token || navigatedRoomRef.current === data.room_name) return;
     navigatedRoomRef.current = data.room_name;
     ringtone.stop();
     const product = data.product_name || activeCallRef.current?.product_name || '';
+    const sessionId = data.session_id || activeCallRef.current?.session_id || '';
     sessionStorage.setItem(
       `mm-support-call-${data.room_name}`,
-      JSON.stringify({ room: data.room_name, token: data.token, url: data.livekit_url, product_name: product }),
+      JSON.stringify({
+        room: data.room_name,
+        token: data.token,
+        url: data.livekit_url,
+        session_id: sessionId,
+        product_name: product,
+      }),
     );
+    lastEndedKeyRef.current = '';
+    setEndedMeeting(null);
     setIncomingCall(null);
     setConnecting(false);
     router.push(`/support/call/${data.room_name}`);
   }, [router, setIncomingCall]);
+
+  const handleMeetingEndedEvent = useCallback((payload: MeetingStatus) => {
+    const key = payload.sessionId || payload.roomName;
+    if (!key || lastEndedKeyRef.current === key) return;
+    lastEndedKeyRef.current = key;
+
+    if (payload.roomName) {
+      sessionStorage.removeItem(`mm-support-call-${payload.roomName}`);
+      if (navigatedRoomRef.current === payload.roomName) navigatedRoomRef.current = '';
+    }
+    const current = activeCallRef.current;
+    if (current && (!payload.roomName || current.room_name === payload.roomName)) {
+      clearIncoming();
+    }
+    ringtone.stop();
+    setEndedMeeting(payload);
+    setBanner({
+      kind: 'warn',
+      text: payload.endedBy === 'CUSTOMER'
+        ? 'The customer ended the meeting.'
+        : 'This meeting has ended.',
+    });
+  }, [clearIncoming]);
+
+  const setActiveRoom = useCallback((roomName: string, sessionId?: string) => {
+    activeRoomRef.current = roomName ? { roomName, sessionId } : null;
+    const socket = socketRef.current;
+    if (roomName && socket?.connected) {
+      socket.emit('call:heartbeat', {
+        invitation_id: activeCallRef.current?.invitation_id || '',
+        room_name: roomName,
+        session_id: sessionId || '',
+      }, (res?: { ok?: boolean; meeting_status?: MeetingStatus | null }) => {
+        if (res?.meeting_status && ['ENDED', 'COMPLETED', 'FAILED'].includes(res.meeting_status.status)) {
+          handleMeetingEndedEvent(res.meeting_status);
+        }
+      });
+    }
+  }, [handleMeetingEndedEvent]);
 
   const validateAndSyncInvitation = useCallback(async (invitationId: string) => {
     if (!invitationId) return;
@@ -178,6 +247,19 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
           }
         })
         .catch(() => undefined);
+
+      const roomCtx = activeRoomRef.current;
+      if (roomCtx?.roomName && socket.connected) {
+        socket.emit('call:heartbeat', {
+          invitation_id: activeCallRef.current?.invitation_id || '',
+          room_name: roomCtx.roomName,
+          session_id: roomCtx.sessionId || '',
+        }, (res?: { ok?: boolean; meeting_status?: MeetingStatus | null }) => {
+          if (res?.meeting_status && ['ENDED', 'COMPLETED', 'FAILED'].includes(res.meeting_status.status)) {
+            handleMeetingEndedEvent(res.meeting_status);
+          }
+        });
+      }
     };
 
     socket.on('connect', () => {
@@ -200,6 +282,10 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       }
     });
 
+    socket.on('meeting:ended', (payload: MeetingStatus) => {
+      handleMeetingEndedEvent(payload);
+    });
+
     socket.on('call:timeout', (data: { invitation_id?: string }) => {
       const current = activeCallRef.current;
       if (!current || current.invitation_id === data.invitation_id) {
@@ -216,6 +302,7 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
 
     socket.on('call:accepted', (data: {
       invitation_id: string;
+      session_id?: string;
       room_name: string;
       token: string;
       livekit_url: string;
@@ -225,14 +312,22 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
 
     const hb = setInterval(() => {
       if (!socket.connected) return;
-      socket.emit('call:heartbeat', { invitation_id: activeCallRef.current?.invitation_id || '' }, (res?: {
+      socket.emit('call:heartbeat', {
+        invitation_id: activeCallRef.current?.invitation_id || '',
+        room_name: activeRoomRef.current?.roomName || '',
+        session_id: activeRoomRef.current?.sessionId || '',
+      }, (res?: {
         ok?: boolean;
         active_call?: IncomingCallPayload | null;
+        meeting_status?: MeetingStatus | null;
       }) => {
         if (res?.active_call && res.active_call.status === 'PENDING') {
           showIncoming(res.active_call);
         } else if (res?.ok && !res.active_call && activeCallRef.current) {
           clearIncoming();
+        }
+        if (res?.meeting_status && ['ENDED', 'COMPLETED', 'FAILED'].includes(res.meeting_status.status)) {
+          handleMeetingEndedEvent(res.meeting_status);
         }
       });
     }, 15000);
@@ -251,7 +346,7 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [clearIncoming, enterMeeting, showIncoming]);
+  }, [clearIncoming, enterMeeting, handleMeetingEndedEvent, showIncoming]);
 
   // Handle ?incoming=<id> from Web Push click and live SW postMessage.
   useEffect(() => {
@@ -371,6 +466,10 @@ export default function SupportCallProvider({ children }: { children: ReactNode 
         enablePushAndAudio,
         banner,
         dismissBanner: () => setBanner(null),
+        showNotice,
+        endedMeeting,
+        clearEndedMeeting,
+        setActiveRoom,
       }}
     >
       {children}

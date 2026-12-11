@@ -64,9 +64,10 @@ export default function AdminDashboardPage() {
           ))}
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-2">
+        <section className="grid gap-3 sm:grid-cols-3">
           <Link href="/admin/urls/new" className="rounded-xl bg-violet-600 px-5 py-4 font-medium">Onboard a product URL</Link>
           <Link href="/admin/support/new" className="rounded-xl border border-violet-500 px-5 py-4 font-medium">Onboard a support person</Link>
+          <Link href="/admin/reports" className="rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-4 font-medium">View meeting reports</Link>
         </section>
 
         <section className="space-y-2">
