@@ -123,8 +123,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
   assert.ok(supportCallPage.includes('DisconnectReason.ROOM_DELETED'), 'support call page handles room deletion');
   assert.ok(provider.includes("'meeting:ended'"), 'provider listens for meeting:ended');
 
-  const reportsList = fs.readFileSync(path.join(ROOT, 'app', 'admin', 'reports', 'page.tsx'), 'utf-8');
-  const reportDetail = fs.readFileSync(path.join(ROOT, 'app', 'admin', 'reports', '[meetingId]', 'page.tsx'), 'utf-8');
+  const reportsList = fs.readFileSync(path.join(ROOT, 'components', 'reports', 'ReportsList.tsx'), 'utf-8');
+  const reportDetail = fs.readFileSync(path.join(ROOT, 'components', 'reports', 'ReportDetail.tsx'), 'utf-8');
   assert.ok(reportsList.includes('downloadMeetingPdf') && reportsList.includes('retryMeetingReport'), 'admin reports list supports PDF download and report retry');
   assert.ok(reportDetail.includes('A. Meeting Overview') && reportDetail.includes('K. Demonstration Screenshots'), 'admin report detail renders sections A-K');
   assert.ok(reportDetail.includes('Customer did not submit feedback.'), 'admin report detail clearly distinguishes skipped feedback');
